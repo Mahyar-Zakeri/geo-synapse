@@ -12,6 +12,60 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
+HUMAN_GROUPS = ('URBAN_EXPERT', 'CITIZEN')
+
+
+class PanelConflict(ValueError):
+    """An anonymous code has conflicting assignments or the panel is full."""
+
+
+def _check_split(db, station_id, split, views):
+    """Check prepared ZIPs and direct evaluations, including the reverse freeze order."""
+    if split not in ('pilot', 'validation', 'main'):
+        raise ValueError('گروه داده معتبر نیست.')
+    if not views:
+        return
+    points = {v['point_id'] for v in views}
+    panoramas = {v['panorama_id'] for v in views if v.get('panorama_id')}
+    # A ZIP's sha256 denotes the stored JPEG. Image records also have a separate pixel hash.
+    hashes = {v.get('stored_sha256') or v['sha256'] for v in views}
+
+    def check(sid, view):
+        if ((sid == station_id and view['point_id'] in points)
+                or view.get('panorama_id') in panoramas
+                or (view.get('stored_sha256') or view['sha256']) in hashes):
+            raise ValueError('نقطه، پانوراما یا عکس قبلاً در گروه دیگری بسته‌بندی یا ارزیابی شده است. نمونهٔ مستقل انتخاب کنید.')
+
+    for row in db.execute('SELECT station_id, payload FROM validation_cohorts'):
+        frozen = json.loads(row['payload'])
+        if frozen.get('dataset_split', 'validation') != split:
+            for view in frozen['images']:
+                check(row['station_id'], view)
+    rows = db.execute("""SELECT i.station_id, i.payload FROM images i WHERE EXISTS
+        (SELECT 1 FROM evaluations e WHERE e.image_id=i.id AND
+          COALESCE(json_extract(e.payload,'$.dataset_split'), json_extract(i.payload,'$.dataset_split')) <> ?)""",
+                      (split,))
+    for row in rows:
+        check(row['station_id'], json.loads(row['payload']))
+
+
+def _check_panel_code(db, record):
+    """Run in the same write transaction as the insert, including concurrent final slots."""
+    group, code = record['evaluator_type'], record['evaluator_id']
+    previous = db.execute("""SELECT image_id, json_extract(payload,'$.evaluator_type') AS kind
+        FROM evaluations WHERE json_extract(payload,'$.evaluator_type') IN (?,?)
+        AND json_extract(payload,'$.evaluator_id')=? COLLATE NOCASE""", (*HUMAN_GROUPS, code))
+    for row in previous:
+        if row['kind'] != group:
+            raise PanelConflict('کد ناشناس هر ارزیاب باید در همهٔ تصاویر به یک گروه اختصاص داشته باشد.')
+        if row['image_id'] == record['image_id']:
+            raise PanelConflict('این کد ناشناس قبلاً این تصویر را ارزیابی کرده است.')
+    count = db.execute("""SELECT COUNT(*) FROM evaluations WHERE image_id=?
+        AND json_extract(payload,'$.evaluator_type')=?""", (record['image_id'], group)).fetchone()[0]
+    if count >= 3:
+        raise PanelConflict('سه ارزیابی این گروه کامل شده است.')
+
+
 class Repository:
     def __init__(self, data_dir):
         self.data_dir = Path(data_dir)
@@ -93,13 +147,11 @@ class Repository:
                     (record['station_id'], record['point_id'], record['image_id']))
                 for sibling in siblings:
                     view = json.loads(sibling['payload'])
+                    if view['review_status'] == 'ACCEPTED' and view['source'] != record['source']:
+                        raise ValueError('عکس میدانی و نمای سرویس را در دو نقطهٔ مستقل بررسی کنید.')
                     if view['review_status'] == 'ACCEPTED' and view['dataset_split'] != record['dataset_split']:
                         raise ValueError('گروه این عکس باید با سایر عکس‌های تأییدشدهٔ نقطه یکی باشد. فهرست را تازه کنید.')
-                for cohort in db.execute('SELECT payload FROM validation_cohorts WHERE station_id=?', (record['station_id'],)):
-                    manifest = json.loads(cohort['payload'])
-                    if (manifest.get('dataset_split', 'validation') != record['dataset_split']
-                            and any(view['point_id'] == record['point_id'] for view in manifest['images'])):
-                        raise ValueError('این نقطه قبلاً در یک بستهٔ ثابت ثبت شده است. گروه اولیهٔ آن را انتخاب کنید.')
+                _check_split(db, record['station_id'], record['dataset_split'], [record])
             if current.get('dataset_split') != record.get('dataset_split') and db.execute(
                 'SELECT 1 FROM evaluations WHERE image_id=? LIMIT 1', (record['image_id'],)
             ).fetchone():
@@ -156,21 +208,33 @@ class Repository:
             records.append(record)
         return records
 
+    def check_split(self, station_id, split, images):
+        with self.connect() as db:
+            _check_split(db, station_id, split, images)
+
+    def check_panel_history(self, image_ids):
+        """Flag old conflicting codes without silently dropping or modifying responses."""
+        roles, seen, relevant, conflicts = {}, set(), set(), set()
+        with self.connect() as db:
+            rows = db.execute("""SELECT image_id, lower(json_extract(payload,'$.evaluator_id')) AS code,
+                json_extract(payload,'$.evaluator_type') AS kind FROM evaluations
+                WHERE json_extract(payload,'$.evaluator_type') IN (?,?)""", HUMAN_GROUPS)
+            for row in rows:
+                code, iid, group = row['code'], row['image_id'], row['kind']
+                if iid in image_ids:
+                    relevant.add(code)
+                    if (iid, code) in seen:
+                        conflicts.add(code)
+                    seen.add((iid, code))
+                if roles.setdefault(code, group) != group:
+                    conflicts.add(code)
+        if relevant & conflicts:
+            raise PanelConflict('کدهای تکراری یا مشترک میان دو گروه در ارزیابی‌های قبلی یافت شد. سابقهٔ تخصیص کدها را بررسی کنید.')
+
     def save_validation_cohort(self, cohort_id, station_id, payload):
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
-            split = payload.get('dataset_split', 'validation')
-            points = {view['point_id'] for view in payload['images']}
-            panoramas = {view['panorama_id'] for view in payload['images'] if view.get('panorama_id')}
-            hashes = {view['sha256'] for view in payload['images']}
-            for row in db.execute('SELECT station_id, payload FROM validation_cohorts'):
-                frozen = json.loads(row['payload'])
-                if frozen.get('dataset_split', 'validation') == split:
-                    continue
-                for view in frozen['images']:
-                    if ((station_id == row['station_id'] and view['point_id'] in points)
-                            or view.get('panorama_id') in panoramas or view['sha256'] in hashes):
-                        raise ValueError('نقطه، پانوراما یا عکس با مجموعهٔ ثابت گروه دیگر مشترک است. پایلوت و اعتبارسنجی باید مستقل باشند.')
+            _check_split(db, station_id, payload.get('dataset_split', 'validation'), payload['images'])
             db.execute('INSERT OR IGNORE INTO validation_cohorts VALUES (?, ?, ?)',
                        (cohort_id, station_id, json.dumps(payload, ensure_ascii=False)))
 
@@ -198,10 +262,12 @@ class Repository:
                 image = json.loads(image_row['payload'])
                 if image['review_status'] != 'ACCEPTED' or image['dataset_split'] != record['dataset_split']:
                     raise ValueError('وضعیت یا گروه داده تصویر در زمان ارزیابی تغییر کرده است.')
-                if record.get('evaluator_key'):
-                    count = db.execute("SELECT COUNT(*) FROM evaluations WHERE image_id=? AND json_extract(payload, '$.evaluator_type')=?", (record['image_id'],record['evaluator_type'])).fetchone()[0]
-                    if count >= 3:
-                        raise ValueError('سه ارزیابی این گروه کامل شده است.')
+                _check_split(db, image['station_id'], image['dataset_split'], [image])
+                if record['evaluator_type'] in HUMAN_GROUPS:
+                    if image['dataset_split'] != 'validation' or record.get('consent') is not True:
+                        raise ValueError('رضایت ارزیاب و تصویر اعتبارسنجی لازم است.')
+                    _check_panel_code(db, record)
+                    record['evaluator_key'] = f"{record['image_id']}:{record['evaluator_id']}"
                 record.setdefault('evaluation_id', 'EV_' + uuid4().hex)
                 db.execute('INSERT INTO evaluations VALUES (?,?,?,?)', (record['evaluation_id'], record['image_id'], record.get('evaluator_key'), json.dumps(record, ensure_ascii=False)))
 

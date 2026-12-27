@@ -52,7 +52,8 @@ const labels = {
 };
 
 const sourceNames = {
-  GOOGLE_STREETVIEW: 'نمای خیابان گوگل'
+  GOOGLE_STREETVIEW: 'نمای خیابان گوگل',
+  FIELD_PHOTO: 'عکس میدانی'
 };
 
 const promptNames = {BASE: 'ساده', GUIDED: 'متوسط', EXPERT: 'پیشرفته'};
@@ -186,6 +187,7 @@ async function loadStation() {
   const sid = state.stationId;
   if (!sid) return;
   resetPilotMap();
+  resetBenchmark();
 
   const stationPath = `/api/stations/${encodeURIComponent(sid)}`;
   const [data, images] = await Promise.all([
@@ -201,7 +203,9 @@ async function loadStation() {
   if ($('#results').dataset.station !== sid || (!validation && !$('#human').hidden)) {
     $('#results').dataset.station = sid;
     const hasPilot = state.images.some(image => image.review_status === 'ACCEPTED' && image.dataset_split === 'pilot');
-    showResultView(validation && !hasPilot ? 'human' : 'gis');
+    const hasMain = state.images.some(image => image.review_status === 'ACCEPTED' && image.dataset_split === 'main');
+    $('#gis-split').value = !hasPilot && hasMain ? 'main' : 'pilot';
+    showResultView(validation && !hasPilot && !hasMain ? 'human' : 'gis');
   } else if (!$('#results').hidden) {
     showResultView($('.result-switch [aria-pressed=true]').getAttribute('aria-controls'));
   }
@@ -478,7 +482,7 @@ async function previewPoint(latitude, longitude, pointId = null, streetName = nu
     } catch (error) {
       if (!active()) return notice(error.message,true);
       feedback.textContent = error.message;
-      retry.hidden = false;
+      retry.hidden = submit.hidden;
       if (existing) await loadStation();
     } finally {
       saving = false;
@@ -491,6 +495,14 @@ async function previewPoint(latitude, longitude, pointId = null, streetName = nu
   submit.onclick = () => save(false);
   retry.onclick = load;
   dialog.showModal();
+  if (!existing && $('#field-mode').checked) {
+    guide.textContent = 'برای برداشت میدانی، مکان را ثبت و سپس عکس را از پروندهٔ نقطه وارد کنید.';
+    submit.hidden = true;
+    retry.hidden = true;
+    onlyPoint.textContent = pointId ? 'ثبت جابه‌جایی' : 'ثبت نقطه';
+    return;
+  }
+  submit.hidden = false;
   await load();
 }
 
@@ -979,6 +991,7 @@ function selectPoint(id) {
     <button type="button" id="open-directed" class="primary sidewalk-action" ${viewCount === 3 ? 'disabled' : ''}>
       ${viewCount === 3 ? '✓ هر سه نما ثبت شده‌اند' : viewCount ? 'تکمیل نماهای پیاده‌رو' : 'انتخاب جهت پیاده‌رو'}
     </button>
+    <button type="button" id="field-photo" class="secondary">افزودن عکس میدانی</button>
     ${capture?.error ? `<p class="form-error" role="alert">${esc(capture.message)}</p>` : ''}`;
 
   $('#point-inspector').innerHTML = `
@@ -1102,6 +1115,19 @@ function renderImages() {
   }).join('') || '<div class="empty-state"><h2>هنوز تصویری تأیید نشده است.</h2><p>در گردآوری، یک نقطه و تصویر آن را باز کنید و بازبینی را ثبت کنید.</p><button class="secondary" data-tab="collection">رفتن به گردآوری</button></div>';
 }
 
+$('#field-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  submitDialog(form, async () => {
+    const body = new FormData(form);
+    body.set('station_id', form.dataset.station);
+    body.set('point_id', form.dataset.point);
+    body.set('source', 'FIELD_PHOTO');
+    const result = await api('/api/images/upload', {method:'POST', body});
+    notice(result.duplicate ? 'این عکس قبلاً ثبت شده است.' : 'عکس میدانی در انتظار بازبینی است.');
+  });
+});
+
 async function openReview(imageId, readOnly = false) {
   if (!imageId) return;
   state.reviewId = imageId;
@@ -1119,8 +1145,11 @@ async function openReview(imageId, readOnly = false) {
     const review = image.review || {};
     form.elements.status.value = image.review_status === 'REJECTED' ? 'REJECTED' : 'ACCEPTED';
     form.elements.rejection_reason.value = review.rejection_reason || '';
+    form.elements.observation.value = review.sidewalk_absent ? 'absent' : review.sidewalk_visible ? 'visible' : '';
+    form.elements.reviewed_segment_id.value = review.reviewed_segment_id || '';
+    form.elements.dataset_split.value = image.dataset_split || 'pilot';
     updateReviewFields();
-    for (const key of ['sidewalk_visible', 'location_verified', 'privacy_checked', 'rights_confirmed']) {
+    for (const key of ['location_verified', 'privacy_checked', 'rights_confirmed']) {
       form.elements[key].checked = review[key] === true;
     }
     form.elements.notes.value = review.notes || '';
@@ -1167,6 +1196,8 @@ async function openReview(imageId, readOnly = false) {
       </div>
       <div class="review-provenance">
         <span>${esc(sourceNames[image.source] || image.source)} · ${esc(image.attribution)}</span>
+        ${image.review?.sidewalk_absent ? '<span>نبود پیاده‌رو ثبت شده است</span>' : ''}
+        ${image.review?.reviewed_segment_id ? '<bdi>' + esc(image.review.reviewed_segment_id) + '</bdi>' : ''}
         <span>${esc(image.license_note)}</span>
         ${image.directed_capture ? '<strong>نمای جهت‌دار · '+viewRoles[image.directed_capture.role]+' · '+
           (['preview_heading','reference_heading'].includes(image.directed_capture.plan.method) ? 'جهت عکس مرجع' : image.camera_location_source === 'manual_map' ? 'مکان تخمینی دوربین از نقشه' : 'موقعیت دوربین از گوگل')+'</strong>' : ''}
@@ -1538,10 +1569,54 @@ function renderValidation() {
 let benchmark = null;
 let benchmarkRequest = 0;
 
+function resetBenchmark() {
+  benchmark = null;
+  benchmarkRequest++;
+  $('#benchmark-survey').hidden = true;
+  panelRequest++;
+  $('#panel-progress').hidden = true;
+  $('#panel-counts').textContent = '';
+  $('#benchmark-status').textContent = 'دفترچه با تنظیم خودکار، نوع بسته را تشخیص می‌دهد.';
+  renderBenchmark();
+}
+
 function setBenchmarkSurvey(station, cohort) {
   const link = $('#benchmark-survey');
   link.href = `/survey?${new URLSearchParams({station, cohort_id: cohort})}`;
   link.hidden = false;
+  $('#panel-progress').hidden = false;
+  $('#panel-progress').dataset.cohort = cohort;
+  refreshPanel();
+}
+
+let panelRequest = 0;
+async function refreshPanel() {
+  const request = ++panelRequest;
+  const station = state.stationId;
+  const panel = $('#panel-progress');
+  const cohort = panel.dataset.cohort;
+  const counts = $('#panel-counts');
+  counts.textContent = 'در حال بررسی فرم‌های این مجموعه…';
+  try {
+    const response = await fetch(`/api/stations/${encodeURIComponent(station)}/panel-status?${new URLSearchParams({cohort_id: cohort})}`, {cache: 'no-store'});
+    const report = await response.json();
+    if (request !== panelRequest || station !== state.stationId) return;
+    if (!response.ok || report.cohort_id !== cohort) throw new Error(report.detail || 'وضعیت مجموعه معتبر نیست.');
+    counts.textContent = `فرم باقی‌مانده برای کارشناسان ${fa(report.groups.URBAN_EXPERT.remaining)} و برای شهروندان ${fa(report.groups.CITIZEN.remaining)} · ${fa(report.complete_images_both_groups)} از ${fa(report.image_count)} تصویر دارای هر شش فرم`;
+  } catch (error) {
+    if (request === panelRequest && station === state.stationId) counts.textContent = error.message;
+  }
+}
+$('#panel-refresh').addEventListener('click', event => busy(event.currentTarget, refreshPanel));
+
+function responseWarnings(report) {
+  const qc = report.response_review;
+  let notice = report.identity_check === 'legacy_unknown'
+    ? ' · بررسی پایان اجرای مدل در فایل پیشین ثبت نشده است.' : '';
+  if (qc?.missing_overall) notice += ` · ${fa(qc.missing_overall)} پاسخ بدون نمرهٔ کلی است.`;
+  if (!qc?.flagged) return notice;
+  const counts = qc.counts;
+  return notice + ` · ${fa(qc.flagged)} پاسخ نیازمند بازبینی است. امتیاز یکنواخت ${fa(counts.uniform_all_indices || 0)}، دلیل تکراری ${fa(counts.repeated_reason || 0)} و زبان نامطمئن ${fa(counts.check_language || 0)}. جزئیات در بخش response_review گزارش است. هیچ پاسخی خودکار حذف نشد.`;
 }
 
 function renderBenchmark() {
@@ -1557,6 +1632,13 @@ function renderBenchmark() {
     const alpha = metricValue(coverage.ordinal_alpha);
     return `${name} · ${fa(coverage.reference_images)} تصویر با مرجع قابل قضاوت · ${fa(coverage.common_image_ids.length)} تصویر مشترک · ${fa(coverage.points_with_one_view)} نقطه با فقط یک نمای مشترک · آلفا ${alpha}`;
   }).join(' | ');
+  $('#prompt-rows').innerHTML = groups.flatMap(([group, indicators]) =>
+    Object.entries(indicators[indicator].prompt_effects).map(([model, effect]) => {
+      const interval = effect.ci95 ? effect.ci95.map(gisNumber).join(' … ') : '—';
+      return `<tr><td>${group === 'URBAN_EXPERT' ? 'کارشناسان' : 'شهروندان'}</td>
+        <td><bdi>${esc(model)}</bdi></td><td>${fa(effect.image_count)}</td><td>${fa(effect.cluster_count)}</td>
+        <td dir="ltr">${gisNumber(effect.delta_mae)}</td><td dir="ltr">${interval}</td></tr>`;
+    })).join('');
   $('#benchmark-metrics').innerHTML = groups.flatMap(([group, indicators]) => {
     const stats = indicators[indicator];
     return stats.conditions.map(condition => {
@@ -1588,10 +1670,12 @@ async function downloadScoringBundle(split) {
 
 $('#benchmark-bundle').addEventListener('click', event => busy(event.currentTarget, async () => {
   const station = state.stationId;
+  resetBenchmark();
+  const request = benchmarkRequest;
   const cohort = await downloadScoringBundle('validation');
-  if (!cohort) return;
+  if (!cohort || request !== benchmarkRequest) return;
   setBenchmarkSurvey(station, cohort);
-  $('#benchmark-status').textContent = 'مجموعه ثبت شد. فرم همین مجموعه را به ارزیابان بدهید و بسته را با اسکریپت امتیازدهی در کولب اجرا کنید.';
+  $('#benchmark-status').textContent = 'مجموعه ثبت شد. فرم همین مجموعه را به ارزیابان بدهید و بسته را با اسکریپت امتیازدهی به‌صورت محلی یا در کولب اجرا کنید.';
 }));
 $('#benchmark-open').addEventListener('click', () => $('#benchmark-file').click());
 $('#benchmark-file').addEventListener('change', async event => {
@@ -1607,7 +1691,7 @@ $('#benchmark-file').addEventListener('change', async event => {
     if (station !== state.stationId || request !== benchmarkRequest) return;
     benchmark = report;
     setBenchmarkSurvey(station, report.cohort_id);
-    $('#benchmark-status').textContent = `${fa(report.manifest.images.length)} تصویر ثابت · ${fa(report.human_complete_images.URBAN_EXPERT)} تصویر با سه ارزیابی کارشناسی · ${fa(report.human_complete_images.CITIZEN)} تصویر با سه ارزیابی شهروندی`;
+    $('#benchmark-status').textContent = `${fa(report.manifest.images.length)} تصویر ثابت · ${fa(report.human_complete_images.URBAN_EXPERT)} تصویر با سه ارزیابی کارشناسی · ${fa(report.human_complete_images.CITIZEN)} تصویر با سه ارزیابی شهروندی` + responseWarnings(report);
     renderBenchmark();
   } catch (error) {
     if (station === state.stationId && request === benchmarkRequest) notice(error.message, true);
@@ -1643,14 +1727,18 @@ async function loadPilotMap(file = null) {
   resetPilotMap();
   const request = gis.request;
   const station = encodeURIComponent(state.stationId);
+  const split = $('#gis-split').value;
+  $('#gis-filename').textContent = split + '-scores.json';
+  $('#gis-zip').textContent = split + '.zip';
+  $('#gis-command').textContent = `python app/static/research/run_validation_scores.py ${split}.zip --output ${split}-scores.json`;
   const status = $('#gis-status');
   status.setAttribute('role', 'status');
   status.textContent = 'در حال بررسی داده‌ها…';
   try {
     if (file) {
       const payload = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
-      if (!payload?.predictions) throw new Error('فایل امتیازدهی ایستگاه را انتخاب کنید (pilot-scores.json).');
-      const report = await post(`/api/stations/${station}/pilot-comparison`, payload);
+      if (!payload?.predictions) throw new Error('فایل امتیازدهی همین ایستگاه و گروه را انتخاب کنید.');
+      const report = await post(`/api/stations/${station}/${split}-comparison`, payload);
       if (request !== gis.request) return;
       gis.report = report;
       gis.layer = report.manifest.coverage;
@@ -1659,9 +1747,9 @@ async function loadPilotMap(file = null) {
       $('#gis-indicator').value = 'overall_quality';
       const expected = report.manifest.images.length * 6;
       status.textContent = `بستهٔ ${report.cohort_id.slice(0, 10)} · ${fa(report.completed)} از ${fa(expected)} پاسخ ثبت شده است.` +
-        (expected === report.completed ? '' : ' برای تکمیل، گام ۴ را با همین بسته در کولب دوباره اجرا کنید.');
+        (expected === report.completed ? '' : ' برای تکمیل، امتیازدهی را با همین بسته و همان تنظیمات ادامه دهید.') + responseWarnings(report);
     } else {
-      const layer = await api(`/api/stations/${station}/pilot-coverage`);
+      const layer = await api(`/api/stations/${station}/${split}-coverage`);
       if (request !== gis.request) return;
       gis.layer = layer;
       status.textContent = '';
@@ -1739,7 +1827,7 @@ function renderPilotMap() {
   $('#gis-legend').innerHTML = legend.map((name, index) => `<span><i style="background:${colors[index]}"></i>${name}</span>`).join('');
   if (pair) {
     columns.push('جهت‌های مشترک', conditionLabel(pair.left), conditionLabel(pair.right), 'اختلاف مطلق');
-    $('#gis-summary').textContent = `${fa(stats.common_image_ids.length)} عکس دارای امتیاز در هر شش حالت · ${fa(Object.keys(pair.points).length)} نقطه با دست‌کم دو جهت مشترک`;
+    $('#gis-summary').textContent = `${fa(stats.common_image_ids.length)} عکس دارای امتیاز در هر شش حالت · ${fa(Object.keys(pair.points).length)} نقطه با دست‌کم دو جهت مشترک · ${fa(stats.mixed_segment_points.length)} نقطه با انتساب متفاوت یا ناقص به قطعه، کنارگذاشته‌شده از میانگین نقطه‌ای`;
     $('#gis-note').textContent = 'ابتدا عکس‌های هم‌جهت میانگین‌گیری می‌شوند. هر جهت مشترک وزن برابر دارد. رنگ، اختلاف مطلق دو میانگین نقطه را نشان می‌دهد. خط تیره یعنی داده یا تنوع امتیاز برای محاسبه کافی نیست.';
     $('#gis-pairs').innerHTML = Object.entries(stats.pairs).map(([key, row]) => `<tr><td>${pairLabel(key)}</td>
       <td>${fa(row.image.sample_count)}</td><td>${[row.image.higher, row.image.equal, row.image.lower].map(fa).join(' / ')}</td>
@@ -1755,8 +1843,8 @@ function renderPilotMap() {
     }
     $('#gis-sensitivity').textContent = `میانگین تغییر مطلق امتیاز پس از حذف یک جهت، روی ${fa(stats.cardinal_points.length)} نقطه با چهار جهت اصلی مشترک محاسبه شده است.`;
   } else {
-    const count = key => fa(points.reduce((sum, point) => sum + point[key], 0));
-    $('#gis-summary').textContent = `${fa(points.filter(point => point.sidewalk_views === 3).length)} نقطه با سه نمای پیاده‌رو · ${count('unknown_dates')} عکس با تاریخ نامعلوم · ${count('sample_location_only')} عکس با مختصات تقریبی دوربین`;
+    const count = key => fa(points.reduce((sum, point) => sum + (point[key] || 0), 0));
+    $('#gis-summary').textContent = `${fa(points.filter(point => point.sidewalk_views === 3).length)} نقطه با سه نمای پیاده‌رو · ${count('unknown_dates')} عکس با تاریخ نامعلوم · ${count('sample_location_only')} عکس با مختصات تقریبی دوربین · ${count('field_photos')} عکس میدانی · ${count('observed_absences')} نمای بدون پیاده‌رو · ${count('assigned_views')} نمای منتسب به قطعه`;
     $('#gis-note').textContent = 'نقطه‌های دارای دو یا سه جهت هم وارد مقایسه می‌شوند. تک‌نما امتیاز عکس می‌گیرد. امتیاز نقطه برای هر شاخص به دست‌کم دو جهت قابل قضاوت در هر شش حالت نیاز دارد.';
   }
   if (!gis.map && typeof L !== 'undefined') {
@@ -1792,8 +1880,10 @@ function renderPilotMap() {
 }
 
 $('#gis-bundle').addEventListener('click', event => busy(event.currentTarget, async () => {
-  const cohort = await downloadScoringBundle('pilot');
-  if (cohort) $('#gis-status').textContent = `بستهٔ ${cohort.slice(0, 10)} ثبت شد. در گام ۳ کولب همین ZIP و اسکریپت امتیازدهی را انتخاب کنید.`;
+  const split = $('#gis-split').value;
+  const request = gis.request;
+  const cohort = await downloadScoringBundle(split);
+  if (cohort && request === gis.request) $('#gis-status').textContent = `بستهٔ ${cohort.slice(0, 10)} ثبت شد. با همین ZIP امتیازدهی محلی یا کولب را اجرا کنید.`;
 }));
 $('#gis-open').addEventListener('click', () => $('#gis-file').click());
 $('#gis-file').addEventListener('change', event => {
@@ -1801,14 +1891,15 @@ $('#gis-file').addEventListener('change', event => {
   event.target.value = '';
   if (file) loadPilotMap(file);
 });
+$('#gis-split').addEventListener('change', () => loadPilotMap());
 $('#gis-reset').addEventListener('click', () => loadPilotMap());
 $('#gis-indicator').addEventListener('change', renderPilotMap);
 $('#gis-pair').addEventListener('change', renderPilotMap);
 $('#gis-export').addEventListener('click', () => {
   const suffix = gis.report ? `${$('#gis-indicator').value}-${$('#gis-pair').selectedIndex + 1}` : 'coverage';
-  downloadJson(`${state.stationId}-pilot-${suffix}.geojson`, pilotLayer());
+  downloadJson(`${state.stationId}-${$('#gis-split').value}-${suffix}.geojson`, pilotLayer());
 });
-$('#gis-report').addEventListener('click', () => downloadJson(`${state.stationId}-pilot-report.json`, gis.report));
+$('#gis-report').addEventListener('click', () => downloadJson(`${state.stationId}-${$('#gis-split').value}-report.json`, gis.report));
 
 async function loadSpatial() {
   const stationId = state.stationId;
@@ -1819,7 +1910,16 @@ async function loadSpatial() {
   if (stationId !== state.stationId || experiment !== $('#experiment').value || prompt !== $('#spatial-prompt').value) return;
   state.spatialResult = result;
   const score = result.station_weighted_quality;
-  const moran = result.spatial_autocorrelation;
+  const sensitivity = result.spatial_sensitivity.radii;
+  const inferenceRows = sensitivity.map(row => {
+    const global = row.global;
+    const usable = row.local.filter(c => c.status === 'OK' && c.cluster_type !== 'RESOLUTION_LIMIT');
+    const cold = usable.filter(c => c.cluster_type === 'COLDSPOT_LOW_QUALITY').length;
+    return `<tr><td>${fa(row.radius_meters)}</td><td>${global.supported_count == null ? '—' : fa(global.supported_count)} از ${fa(global.sample_count)}</td>
+      <td>${gisNumber(global.morans_i)}</td><td>${gisNumber(global.adjusted_p_value)}</td>
+      <td>${usable.length ? fa(cold) : '—'}</td></tr>`;
+  }).join('');
+  const hasClusters = sensitivity.some(row => row.local.some(c => c.status === 'OK'));
   const rows = result.segments.map(segment => `<tr>
     <td>${esc(segment.street_name)}</td><td>${fa(segment.valid_images_count)}</td>
     <td>${metricValue(segment.mean_overall_quality)}</td><td>${pill(segment.quality_class)}</td>
@@ -1828,7 +1928,12 @@ async function loadSpatial() {
     <section class="panel">
       <h3>کیفیت قطعات نمونه</h3>
       <p>${result.status === 'OK' ? esc(result.message) : 'داده ناکافی برای انتشار امتیاز مکانی. آزمایش و پرامپت را پس از اعتبارسنجی انتخاب کنید.'}</p>
-      <p>امتیاز وزنی ${metricValue(score.station_score)} · پوشش طولی ${fa(Math.round(score.length_coverage_fraction * 100))}٪ · Moran’s I ${metricValue(moran.morans_i)} · p ${metricValue(moran.p_value)} · ${fa(moran.sample_count)} نقطه</p>
+      <p>امتیاز وزنی ${gisNumber(score.station_score)} · سهم طول قطعات دارای نمونه ${fa(Math.round(score.length_coverage_fraction * 100))}٪</p>
+      <h4>حساسیت به شعاع همسایگی</h4>
+      <p>فاصله‌ها مستقیم‌اند. خط تیره به معنی نبود برآورد معتبر است. تعداد نقاط کم‌امتیازِ خوشه‌ای پس از تصحیح هولم گزارش می‌شود.</p>
+      <div class="table-wrap"><table><thead><tr><th>متر</th><th>نقاط دارای همسایه</th><th>Moran’s I</th><th>p اصلاح‌شده</th><th>نقاط خوشهٔ سرد</th></tr></thead>
+        <tbody>${inferenceRows}</tbody></table></div>
+      ${hasClusters ? '<button id="export-local-map" class="secondary" type="button">خروجی نقاط سه شعاع (GeoJSON)</button>' : ''}
       <div class="table-wrap"><table><thead><tr><th>قطعه</th><th>تصاویر</th><th>میانگین</th><th>رده</th></tr></thead>
         <tbody>${rows || '<tr><td colspan="4">داده ناکافی</td></tr>'}</tbody></table></div>
       ${result.status === 'OK' ? '<button id="export-quality-map" class="secondary" type="button">خروجی لایه کیفیت (GeoJSON)</button>' : ''}
@@ -1921,6 +2026,21 @@ document.addEventListener('click', async (event) => {
     const name = addPointAtTransitBtn.dataset.name;
     state.map.closePopup();
     await previewPoint(lat, lon, null, `پیرامون ${name}`);
+    return;
+  }
+
+  if (event.target.closest('#field-photo')) {
+    const point = state.points.find(p => p.point_id === state.selected);
+    if (!point) return;
+    const form = $('#field-form');
+    form.reset();
+    form.dataset.station = state.stationId;
+    form.dataset.point = point.point_id;
+    form.elements.image_latitude.value = point.latitude;
+    form.elements.image_longitude.value = point.longitude;
+    form.querySelector('.form-error').textContent = '';
+    $('#field-point').textContent = point.point_id;
+    $('#field-dialog').showModal();
     return;
   }
 
@@ -2034,6 +2154,15 @@ document.addEventListener('click', async (event) => {
   const review = event.target.closest('[data-review]');
   if (review) openReview(review.dataset.review, !!review.closest('#image-grid'));
 
+  if (event.target.closest('#export-local-map') && state.spatialResult?.status === 'OK') {
+    const {experiment_id, prompt_type, spatial_sensitivity} = state.spatialResult;
+    const features = spatial_sensitivity.radii.flatMap(row => row.local.map(({latitude, longitude, ...properties}) => ({
+      type: 'Feature', geometry: {type: 'Point', coordinates: [longitude, latitude]},
+      properties: {...properties, experiment_id, prompt_type, radius_meters: row.radius_meters}
+    })));
+    downloadJson(state.stationId + '-clusters.geojson', {type: 'FeatureCollection', features});
+  }
+
   if (event.target.closest('#export-quality-map') && state.spatialResult?.status === 'OK') {
     const features = state.spatialResult.segments.map(({geometry, ...properties}) => ({
       type: 'Feature',
@@ -2133,11 +2262,7 @@ async function selectStation(sid) {
   $('#text-capture-mode').value = 'directed';
   for (const slot of pointTextSlots) slot.querySelector('.point-text-file-error').hidden = true;
   renderPointTextResult();
-  benchmark = null;
-  benchmarkRequest++;
-  $('#benchmark-survey').hidden = true;
-  $('#benchmark-status').textContent = 'دفترچه با تنظیم خودکار، نوع بسته را تشخیص می‌دهد.';
-  renderBenchmark();
+  resetBenchmark();
   state.setCenterMode = false;
   state.addPointMode = false;
   $('#point-inspector').innerHTML = '<div class="empty-state">نقطه‌ای را از روی نقشه انتخاب کنید.</div>';
@@ -2244,8 +2369,12 @@ function updateReviewFields() {
   for (const box of form.querySelectorAll('.checklist input')) box.required = status === 'ACCEPTED';
   $('#reject-reason').hidden = status !== 'REJECTED';
   form.querySelector('.checklist').hidden = status !== 'ACCEPTED';
+  $('#study-fields').hidden = status !== 'ACCEPTED';
+  for (const input of form.querySelectorAll('#study-fields input, #study-fields select')) {
+    input.disabled = status !== 'ACCEPTED';
+  }
   $('#review-hint').textContent = {
-    ACCEPTED: 'اگر مسیر عابر دیده می‌شود، کیفیت پایین کف یا وجود مانع هم برای پژوهش مهم است.',
+    ACCEPTED: 'مسیر پنهان یا خارج از کادر را رد کنید یا برای بعد بگذارید. همهٔ نماهای یک نقطه باید در یک گروه بمانند.',
     REJECTED: 'عکس و دلیل رد در گردآوری می‌مانند و عکس از بستهٔ تحلیل کنار گذاشته می‌شود.',
     PENDING_REVIEW: 'تا زمان تأیید، این عکس وارد بستهٔ تحلیل نمی‌شود.'
   }[status];
@@ -2258,7 +2387,10 @@ $('#review-form')?.addEventListener('submit', e => {
   e.preventDefault();
   submitDialog(e.target, async () => {
     const data = Object.fromEntries(new FormData(e.target));
-    ['sidewalk_visible','location_verified','privacy_checked','rights_confirmed'].forEach(k => data[k] = e.target.elements[k].checked);
+    data.sidewalk_visible = data.observation === 'visible';
+    data.sidewalk_absent = data.observation === 'absent';
+    delete data.observation;
+    ['location_verified','privacy_checked','rights_confirmed'].forEach(k => data[k] = e.target.elements[k].checked);
     await post(`/api/images/${encodeURIComponent(state.reviewId)}/review`, data);
     notice('بازبینی تصویر ثبت شد.');
   });

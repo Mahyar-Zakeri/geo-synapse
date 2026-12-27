@@ -15,6 +15,7 @@ RUN apt-get update \
 
 COPY app/ ./app/
 COPY stations/ ./stations/
+COPY docs/open-data/ ./docs/open-data/
 COPY data/tehran_transit.json ./data/tehran_transit.json
 RUN mkdir -p data/runtime/uploads
 

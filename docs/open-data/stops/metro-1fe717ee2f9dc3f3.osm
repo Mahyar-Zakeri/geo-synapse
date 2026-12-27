@@ -1,0 +1,34 @@
+<osm version="0.6" upload="never" copyright="© OpenStreetMap contributors" attribution="https://www.openstreetmap.org/copyright" license="https://opendatacommons.org/licenses/odbl/1-0/"><bounds minlat="35.7606794" minlon="51.4417418" maxlat="35.7646794" maxlon="51.4467418"/>
+<node id="424055349" lat="35.7640586" lon="51.4467343"/>
+<node id="4086140997" lat="35.7635461" lon="51.4468931"/>
+<node id="4174126193" lat="35.7626710" lon="51.4442459"><tag k="railway" v="subway_entrance"/><tag k="name" v="شریعتی"/></node>
+<node id="4221864298" lat="35.7610053" lon="51.4455122"/>
+<node id="4268219996" lat="35.7641051" lon="51.4466312"/>
+<node id="4561610032" lat="35.7646663" lon="51.4432939"/>
+<node id="4683382460" lat="35.7635507" lon="51.4469402"/>
+<node id="4683382479" lat="35.7635573" lon="51.4471205"/>
+<node id="4683382480" lat="35.7635773" lon="51.4472561"/>
+<node id="4683382481" lat="35.7636098" lon="51.4473485"/>
+<node id="4683382482" lat="35.7636623" lon="51.4473793"/>
+<node id="4683382483" lat="35.7637098" lon="51.4473855"/>
+<node id="4683382484" lat="35.7637673" lon="51.4473577"/>
+<node id="4683382485" lat="35.7638273" lon="51.4472869"/>
+<node id="4683382486" lat="35.7638873" lon="51.4471883"/>
+<node id="4683382487" lat="35.7639723" lon="51.4469818"/>
+<node id="4683382488" lat="35.7640248" lon="51.4468370"/>
+<node id="4695529110" lat="35.7640382" lon="51.4436547"/>
+<node id="4763812257" lat="35.7610567" lon="51.4456443"/>
+<node id="4763812259" lat="35.7639982" lon="51.4435366"/>
+<node id="4763812260" lat="35.7646217" lon="51.4431754"/>
+<node id="10860186807" lat="35.7632424" lon="51.4442317"/>
+<node id="11158587866" lat="35.7632904" lon="51.4443652"/>
+<node id="11348254885" lat="35.7632570" lon="51.4442722"/>
+<node id="13381123759" lat="35.7630183" lon="51.4440762"><tag k="railway" v="station"/><tag k="station" v="subway"/><tag k="name:fa" v="دکتر شریعتی"/></node>
+<way id="474366173"><nd ref="4086140997"/><nd ref="4683382460"/><nd ref="4683382479"/><nd ref="4683382480"/><nd ref="4683382481"/><nd ref="4683382482"/><nd ref="4683382483"/><nd ref="4683382484"/><nd ref="4683382485"/><nd ref="4683382486"/><nd ref="4683382487"/><nd ref="4683382488"/><nd ref="424055349"/><tag k="highway" v="footway"/></way>
+<way id="474366174"><nd ref="424055349"/><nd ref="4268219996"/><tag k="highway" v="footway"/></way>
+<way id="952572698"><nd ref="4763812257"/><nd ref="4221864298"/><tag k="highway" v="footway"/></way>
+<way id="1054657312"><nd ref="4763812260"/><nd ref="4561610032"/><tag k="highway" v="footway"/></way>
+<way id="1157910477"><nd ref="4763812259"/><nd ref="4695529110"/><tag k="highway" v="footway"/></way>
+<way id="1305818387"><nd ref="11158587866"/><nd ref="11348254885"/><nd ref="10860186807"/><tag k="highway" v="footway"/></way>
+<relation id="7685422"><tag k="public_transport" v="stop_area"/><member type="node" ref="4174126193" role="entrance"/><member type="node" ref="13381123759" role=""/></relation>
+</osm>

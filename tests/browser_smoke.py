@@ -1,5 +1,6 @@
 """Real-browser workflow against an isolated temporary store; no provider calls."""
 import io
+import os
 import json
 import socket
 import shutil
@@ -40,7 +41,7 @@ def main():
         try:
             with sync_playwright() as p:
                 edge=Path('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe')
-                browser=p.chromium.launch(executable_path=str(edge) if edge.exists() else None,headless=True)
+                browser=p.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or (str(edge) if edge.exists() else None),headless=True)
                 page=browser.new_page(viewport={'width':1440,'height':1100},device_scale_factor=1)
                 errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
                 page.route('https://**/*',lambda route:route.abort())
@@ -90,7 +91,7 @@ def main():
                 page.locator('[data-tab=collection]').first.click()
                 preview.click()
                 review=page.locator('#review-form')
-                assert review.locator('[name=dataset_split]').count() == 0
+                assert review.locator('[name=dataset_split]').input_value() == 'pilot'
                 review.locator('input[value=REJECTED]').check()
                 review.locator('[name=rejection_reason]').select_option(index=1)
                 review.locator('[type=submit]').click()
@@ -106,7 +107,8 @@ def main():
                 assert not review.locator('[name=rights_confirmed]').is_checked()
                 assert review.locator('[name=rejection_reason]').input_value() == 'مسیر پیاده خارج از کادر است'
                 review.locator('input[value=ACCEPTED]').check()
-                for field in ('sidewalk_visible','location_verified','privacy_checked','rights_confirmed'):
+                review.locator('[name=observation][value=visible]').check()
+                for field in ('location_verified','privacy_checked','rights_confirmed'):
                     review.locator(f'[name={field}]').check()
                 review.locator('[name=notes]').fill('کنترل صحت گردش کار در محیط موقت')
                 review.locator('[type=submit]').click()
@@ -118,14 +120,37 @@ def main():
                 assert page.locator('#image-grid [data-evaluate]').count() == 0
                 assert not app.state.collection.repo.evaluations()
                 page.screenshot(path=str(artifacts/'image-review-persian.png'),full_page=False)
-                # Older validation cohorts are still available without a split control in the UI.
+                # A reviewer can select a separate validation cohort before freezing any bundle.
                 assert service.repo.image(fixture['image_id'])['dataset_split']=='pilot'
-                requests.post(base+'/api/images/'+fixture['image_id']+'/review',json=dict(status='ACCEPTED',
-                    sidewalk_visible=True,location_verified=True,privacy_checked=True,rights_confirmed=True,
-                    dataset_split='validation')).raise_for_status()
-                page.locator('#refresh').click()
+                page.locator('[data-tab=collection]').first.click()
+                preview.click()
+                assert review.locator('[name=observation][value=visible]').is_checked()
+                review.locator('[name=dataset_split]').select_option('validation')
+                review.locator('[type=submit]').click()
                 page.wait_for_function("state.images[0].dataset_split === 'validation'")
+                page.locator('[data-tab=images]').first.click()
                 page.locator('#images [data-tab=results]').click()
+                page.locator('.result-switch [aria-controls=gis]').click()
+                with page.expect_download() as map_zip:
+                    page.locator('#open-walks-download').click()
+                with ZipFile(map_zip.value.path()) as z:
+                    assert len(json.loads(z.read('targets.geojson'))['features']) == 112
+                    assert len(z.read('fieldwork.csv').decode('utf-8-sig').splitlines()) == 113
+                    assert z.testzip() is None
+                    assert not any(name.endswith('.jpg') for name in z.namelist())
+                with page.expect_popup() as opened:
+                    page.locator('#open-walks-map').click()
+                public = opened.value
+                public.wait_for_selector('svg')
+                assert public.locator('svg .band').count() == 3
+                assert public.locator('.value.r300').is_visible()
+                public.locator('input[value="100"]').check()
+                assert public.locator('.value.r100').is_visible() and public.locator('.value.r300').is_hidden()
+                public.locator('#show').check()
+                assert public.locator('.field circle:visible').count() == 112
+                public.set_viewport_size({'width':360,'height':800})
+                assert public.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+                public.close()
                 page.locator('.result-switch [aria-controls=human]').click()
                 with page.expect_download() as downloaded:
                     page.locator('#benchmark-bundle').click()
@@ -134,6 +159,8 @@ def main():
                 fixed = json.loads(raw)
                 cohort_id = sha256(raw).hexdigest()
                 assert cohort_id in page.locator('#benchmark-survey').get_attribute('href')
+                page.locator('#panel-refresh').click()
+                page.wait_for_function("document.querySelector('#panel-counts').textContent.includes('شهروندان ۳')")
                 comparison = {'version': 1, 'cohort_id': cohort_id,
                     'identities': {model: {'digest': model, 'runtime': 'fixture'} for model in fixed['models']},
                     'predictions': {model: {} for model in fixed['models']}}
@@ -143,10 +170,17 @@ def main():
                 })
                 page.locator('#benchmark-results:not([hidden])').wait_for()
                 assert page.locator('#benchmark-metrics tr').count() == 12
+                page.locator('#prompt-effects summary').click()
+                assert page.locator('#prompt-rows tr').count() == 4
+                assert '—' in page.locator('#prompt-rows').inner_text()
                 assert '—' in page.locator('#benchmark-metrics').inner_text()
                 page.locator('#benchmark-unit').select_option('four_views')
                 assert page.locator('#benchmark-metrics tr').count() == 12
                 assert page.locator('#run-prompt-levels').count() == 0
+                with page.expect_download():
+                    page.locator('#benchmark-bundle').click()
+                assert page.locator('#benchmark-results').is_hidden()
+                assert page.locator('#benchmark-export').is_disabled()
                 page.locator('.result-switch [aria-controls=descriptions]').click()
                 page.locator('.text-setup > summary').click()
                 assert page.locator('.point-text-prompts summary').all_text_contents()[:3] == [
@@ -239,7 +273,11 @@ def main():
                 page.wait_for_selector('#spatial-results table')
                 assert 'داده ناکافی' in page.locator('#spatial-results').inner_text()
                 # Blinded human survey: actual model controls/results are absent.
-                page.goto(base+'/survey',wait_until='networkidle')
+                page.goto(base+'/survey?station=REMOVED&cohort_id='+cohort_id,wait_until='networkidle')
+                assert page.locator('#station').is_disabled()
+                assert page.locator('#survey-image option').count() == 0
+                page.goto(base+'/survey?station=TEH_METRO_TEATR_SHAHR&cohort_id='+cohort_id,wait_until='networkidle')
+                assert page.locator('#station').is_disabled()
                 page.wait_for_selector('#scene:not([hidden])')
                 page.locator('[name=evaluator_id]').fill('browser_rater_001')
                 page.locator('[name=consent]').check()
@@ -252,6 +290,8 @@ def main():
                 page.locator('#submit-survey').click()
                 page.wait_for_function("document.querySelector('#notice').textContent.includes('ثبت شد')")
                 assert len(app.state.collection.repo.evaluations())==1
+                assert page.locator('#station').is_disabled()
+                assert app.state.collection.repo.evaluations()[0]['cohort_id'] == cohort_id
                 page.goto(base,wait_until='networkidle')
                 page.set_viewport_size({'width':390,'height':844})
                 page.wait_for_selector('#points-body tr[data-point]')
@@ -331,9 +371,58 @@ def main():
                 page.wait_for_function("state.station?.station_id==='EXAMPLE'",timeout=5000)
                 assert page.locator('#toggle-add-point').is_visible()
                 assert page.locator('#point-inspector [data-review]').count()==0
+                # No imagery provider is needed to create a point and review a field photo.
+                page.locator('#field-mode').check()
+                with patch('app.api.routes.capture_google_cardinal_directions') as provider:
+                    page.evaluate("previewPoint(35.70001,51.40001)")
+                    page.locator('#position-only').click()
+                    page.locator('#field-photo').click()
+                    provider.assert_not_called()
+                form = page.locator('#field-form')
+                form.locator('[name=file]').set_input_files(
+                    {'name':'field.png','mimeType':'image/png','buffer':out.getvalue()})
+                form.locator('[name=attribution]').fill('survey team')
+                form.locator('[name=license_note]').fill('synthetic test only')
+                form.locator('[name=azimuth_heading]').fill('100')
+                form.locator('[type=submit]').click()
+                page.locator("#point-inspector .preview-card [data-review]").click(timeout=5000)
+                review.locator('[name=observation][value=absent]').check()
+                review.locator('[name=reviewed_segment_id]').fill('S-01')
+                review.locator('[name=dataset_split]').select_option('main')
+                for field in ('location_verified','privacy_checked','rights_confirmed'):
+                    review.locator(f'[name={field}]').check()
+                review.locator('[type=submit]').click()
+                page.wait_for_function("state.images[0]?.review?.sidewalk_absent", timeout=5000)
+                entry, = service.repo.images('EXAMPLE')
+                assert entry['source'] == 'FIELD_PHOTO'
+                assert entry['review']['reviewed_segment_id'] == 'S-01'
+                assert not entry['review']['sidewalk_visible']
+                assert entry['dataset_split'] == 'main'
+                page.locator('[data-tab=images]').first.click()
+                page.locator('#images [data-tab=results]').click()
+                page.locator('.result-switch [aria-controls=gis]').click()
+                page.locator('#gis-split').select_option('main')
+                page.wait_for_function("!document.querySelector('#gis-bundle').disabled")
+                with page.expect_download() as main_download:
+                    page.locator('#gis-bundle').click()
+                with ZipFile(main_download.value.path()) as archive:
+                    main_raw = archive.read('validation-manifest.json')
+                assert json.loads(main_raw)['dataset_split'] == 'main'
+                comparison.update(cohort_id=sha256(main_raw).hexdigest())
+                page.locator('#gis-file').set_input_files({
+                    'name':'main-scores.json','mimeType':'application/json',
+                    'buffer':json.dumps(comparison).encode('utf-8')})
+                page.locator('#gis-report').wait_for(state='visible')
+                with page.expect_download() as report_download:
+                    page.locator('#gis-report').click()
+                assert json.loads(Path(report_download.value.path()).read_bytes())['manifest']['dataset_split'] == 'main'
+                page.locator('#gis-split').select_option('pilot')
+                page.wait_for_function("document.querySelector('#gis-status').textContent === ''")
+                assert page.locator('#gis-report').is_hidden()
+                assert page.locator('#gis-bundle').is_disabled()
                 assert not errors,errors
                 browser.close()
-                result={'status':'passed','checks':['RTL desktop','vendored Leaflet without external requests','metro and BRT popup themes','Valiasr Metro default and 100 m map radius','temporary previews and three selected views for new and existing points','station deletion, cancel, empty state and creation','collection review and approved-only gallery','read-only gallery preview','disabled AI saves no results','point prompt and ZIP handoff','empty validation is null','spatial data insufficient','human survey submission','mobile width','no JavaScript errors'],'screenshots':3}
+                result={'status':'passed','checks':['main study separated from pilot','frozen form station binding','new cohort clears stale results','public GIS map and QGIS archive','remaining human panel forms','field photo and observed absence','cohort selection and prompt effects','RTL desktop','vendored Leaflet without external requests','metro and BRT popup themes','Valiasr Metro default and 100 m map radius','temporary previews and three selected views for new and existing points','station deletion, cancel, empty state and creation','collection review and approved-only gallery','read-only gallery preview','disabled AI saves no results','point prompt and ZIP handoff','empty validation is null','spatial data insufficient','human survey submission','mobile width','no JavaScript errors'],'screenshots':3}
                 (artifacts/'browser-report.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
                 print(json.dumps(result,ensure_ascii=False))
         finally:

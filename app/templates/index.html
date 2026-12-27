@@ -101,6 +101,9 @@
               </div>
             </div>
 
+            <label class="check-line field-option">
+              <input type="checkbox" id="field-mode">ثبت و جابه‌جایی نقطه بدون پیش‌نمایش گوگل
+            </label>
             <div id="map-mode-banner" class="map-mode-banner" hidden></div>
             <div class="map-wrapper">
               <div id="map-search-container" class="map-search-box">
@@ -287,6 +290,10 @@
             <input id="benchmark-file" type="file" accept=".json,application/json" hidden>
             <button id="benchmark-export" type="button" class="secondary" disabled>دانلود گزارش مقایسه</button>
           </div>
+          <div id="panel-progress" class="actions" hidden>
+            <button id="panel-refresh" type="button" class="secondary">به‌روزرسانی تعداد فرم‌ها</button>
+            <p id="panel-counts" role="status" aria-live="polite"></p>
+          </div>
           <p id="benchmark-status" class="hint" role="status">دفترچه با تنظیم خودکار، نوع بسته را تشخیص می‌دهد.</p>
           <div id="benchmark-results" hidden>
             <label>شاخص
@@ -300,6 +307,15 @@
               </select>
             </label>
             <p id="benchmark-coverage" class="hint"></p>
+            <details id="prompt-effects">
+              <summary>تأثیر پرامپت پیشرفته بر خطای هر عکس</summary>
+              <p>تغییر میانگین خطای مطلق نسبت به مرجع انسانی از سطح ساده به پیشرفته محاسبه می‌شود. مقدار منفی یعنی خطای کمتر. سطح متوسط در این مقایسه دخالت ندارد.</p>
+              <div class="table-wrap"><table class="data-table">
+                <thead><tr><th>گروه</th><th>مدل</th><th>عکس مشترک</th><th>خوشه</th><th>تغییر MAE</th><th>بازهٔ ۹۵٪</th></tr></thead>
+                <tbody id="prompt-rows"></tbody>
+              </table></div>
+              <p class="hint">نماهای مرتبط از طریق نقطه یا پانوراما با هم بازنمونه‌گیری می‌شوند. با کمتر از پنج خوشه بازه‌ای نشان داده نمی‌شود. بازه‌ها در نمونهٔ کوچک اکتشافی‌اند.</p>
+            </details>
             <p class="hint">اثر حذف هر جهت از نقاط چهار‌نما در گزارش JSON آمده است.</p>
             <div class="table-wrap">
               <table class="data-table">
@@ -350,23 +366,42 @@
             </select>
             <button id="spatial-button" class="secondary">تحلیل مکانی</button>
           </div>
+          <p class="hint">نقشهٔ کیفیت فقط از نماهای مطالعهٔ اصلی ساخته می‌شود. فرم‌های اعتبارسنجی برای مقایسهٔ مدل‌ها جدا می‌مانند.</p>
           <div id="spatial-results" class="spatial-wrap"></div>
         </details>
         </details>
         </div>
         <div id="gis">
+        <section class="panel" aria-labelledby="open-walks-title">
+          <div class="panel-heading">
+            <div>
+              <h2 id="open-walks-title">نمونهٔ باز تئاتر شهر</h2>
+              <p>شبکهٔ ثبت‌شده در OpenStreetMap با هفت ورودی متصل و ۱۱۲ نقطهٔ پیشنهادی برای بازدید. این نقشه مستقل از ایستگاه انتخابی است و امتیاز میدانی ندارد.</p>
+            </div>
+            <div class="actions">
+              <a class="button secondary" id="open-walks-map" href="/api/open-data/teatr/map" target="_blank" rel="noopener">مشاهدهٔ نقشه</a>
+              <a class="button secondary" id="open-walks-download" href="/api/open-data/teatr/layers" download>لایه‌های QGIS</a>
+            </div>
+          </div>
+        </section>
         <section class="panel">
           <div class="panel-heading">
             <div>
               <h2>مقایسهٔ امتیازهای دو مدل در این ایستگاه</h2>
               <p id="gis-count" role="status"></p>
             </div>
-            <button type="button" id="gis-open" class="primary">باز کردن <bdi>pilot-scores.json</bdi></button>
+            <label>گروه داده
+              <select id="gis-split">
+                <option value="pilot">پایلوت</option>
+                <option value="main">مطالعهٔ اصلی</option>
+              </select>
+            </label>
+            <button type="button" id="gis-open" class="primary">باز کردن <bdi id="gis-filename">pilot-scores.json</bdi></button>
             <input id="gis-file" type="file" accept=".json,application/json" hidden>
           </div>
           <ol class="gis-steps" id="gis-steps">
             <li><strong>۱. دریافت عکس‌های تأییدشده</strong>
-              <p>این بسته شامل نماهای تأییدشدهٔ ایستگاه انتخابی است.</p>
+              <p>فقط نماهای تأییدشدهٔ ایستگاه و گروه انتخابی در بسته قرار می‌گیرند.</p>
               <button type="button" class="secondary" id="gis-bundle" disabled>دریافت بستهٔ امتیازدهی (ZIP)</button></li>
             <li><strong>۲. راه‌اندازی کولب</strong>
               <p>دفترچه را در کولب باز کن. GPU را انتخاب کن و سلول‌های ۱، ۲A و ۲B را به‌ترتیب اجرا کن.</p>
@@ -375,6 +410,12 @@
               <p>در سلول ۳، ZIP و این اسکریپت را با هم بارگذاری کن. سلول‌های ۴ و ۵ را اجرا کن و فایل خروجی را اینجا باز کن.</p>
               <a class="button secondary" href="/static/research/run_validation_scores.py?v={{ asset_versions['research/run_validation_scores.py'] }}" download>دریافت <bdi>run_validation_scores.py</bdi></a></li>
           </ol>
+          <details id="local-scoring">
+            <summary>اجرای محلی بدون کولب</summary>
+            <p>هر دو مدل را در Ollama آماده کنید. از ریشهٔ پروژه با وابستگی‌های توسعه و بستهٔ دانلودشده به نام <bdi id="gis-zip">pilot.zip</bdi> اجرا کنید.</p>
+            <code dir="ltr" id="gis-command">python app/static/research/run_validation_scores.py pilot.zip --output pilot-scores.json</code>
+            <p>فایل خروجی را همین‌جا باز کنید. عکس و فایل امتیازها را در مخزن عمومی قرار ندهید.</p>
+          </details>
           <p id="gis-status" role="status"></p>
         </section>
         <section class="panel">
@@ -504,6 +545,32 @@
     </div>
   </dialog>
 
+  <dialog id="field-dialog" aria-labelledby="field-title">
+    <form id="field-form">
+      <div class="dialog-heading">
+        <h2 id="field-title">عکس میدانی برای <bdi id="field-point"></bdi></h2>
+        <button type="button" class="close-dialog quiet" aria-label="بستن">✕</button>
+      </div>
+      <p>فقط عکس مجاز از برداشت میدانی را وارد کنید. پیش از بارگذاری، چهره‌ها و پلاک‌ها را بپوشانید.</p>
+      <label>فایل عکس
+        <input type="file" name="file" accept="image/jpeg,image/png,image/webp" required>
+      </label>
+      <p class="hint">مختصات اولیه از نقطهٔ نمونه آمده است. پیش از ثبت، آن را با محل واقعی دوربین تطبیق دهید.</p>
+      <div class="form-grid">
+        <label>عرض جغرافیایی دوربین<input type="number" name="image_latitude" min="-90" max="90" step="any" dir="ltr" required></label>
+        <label>طول جغرافیایی دوربین<input type="number" name="image_longitude" min="-180" max="180" step="any" dir="ltr" required></label>
+        <label>جهت ساعت‌گرد از شمال (درجه)<input type="number" name="azimuth_heading" min="0" max="359.99" step="0.01" dir="ltr" required></label>
+        <label>تاریخ میلادی برداشت، در صورت اطلاع<input type="date" name="captured_at" dir="ltr"></label>
+      </div>
+      <label>اعتبار یا کد تیم برداشت<input name="attribution" maxlength="180" required></label>
+      <label>مجوز و دامنهٔ استفاده<input name="license_note" maxlength="500" required></label>
+      <p class="form-error" role="alert"></p>
+      <div class="actions">
+        <button type="submit" class="primary">ثبت برای بازبینی</button>
+        <button type="button" class="quiet close-dialog">انصراف</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="review-dialog" class="wide-dialog">
     <form id="review-form">
       <div class="dialog-heading" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px;">
@@ -538,10 +605,26 @@
           </label>
         <p id="review-hint" class="hint"></p>
         <div class="checklist" style="margin-top: 10px;">
-          <label><input type="checkbox" name="sidewalk_visible">سطح پیاده‌رو یا مسیر عبور عابر مشخص است.</label>
+          <fieldset id="view-observation">
+            <legend>در محل مورد انتظار پیاده‌رو چه می‌بینید؟</legend>
+            <label><input type="radio" name="observation" value="visible">پیاده‌رو یا مسیر عبور عابر مشخص است.</label>
+            <label><input type="radio" name="observation" value="absent">محل کاملاً دیده می‌شود و پیاده‌رو وجود ندارد.</label>
+          </fieldset>
           <label><input type="checkbox" name="location_verified">موقعیت و زاویه با نقشه تطابق دارد.</label>
           <label><input type="checkbox" name="privacy_checked">حریم خصوصی چهره و پلاک‌ها رعایت شده است.</label>
           <label><input type="checkbox" name="rights_confirmed">مجوز ذخیره و پردازش پژوهشی بررسی شده است.</label>
+        </div>
+        <div id="study-fields" class="form-grid">
+          <label>شناسهٔ قطعهٔ قابل مشاهده (اختیاری)
+            <input type="text" name="reviewed_segment_id" placeholder="S01" dir="ltr" maxlength="100" pattern="[A-Za-z0-9_\-]+">
+          </label>
+          <label>گروه پژوهش
+            <select name="dataset_split">
+              <option value="pilot">پایلوت</option>
+              <option value="validation">اعتبارسنجی مستقل</option>
+              <option value="main">مطالعهٔ اصلی</option>
+            </select>
+          </label>
         </div>
 
       <label style="font-size: 13px; color: var(--text-muted);">یادداشت بازبینی (اختیاری)

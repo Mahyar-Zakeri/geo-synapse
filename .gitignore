@@ -12,3 +12,36 @@ data/test-*/
 artifacts/
 proposal_extracted.txt
 *.log
+
+# Local research inputs and exports from the study tools
+*.onnx
+*.osm
+*.osm.pbf
+*-pilot.zip
+*-validation.zip
+*-point-text.zip
+pilot-scores.json
+validation-scores.json
+*main-scores.json
+*main-report.json
+*main.zip
+point-text-results-*.json
+*-pilot-report.json
+*-validation-comparison.json
+*-research.json
+run-??.json
+
+# Keep study documents and root-level downloads out of public commits
+/*.docx
+/*.pdf
+/*.zip
+
+# Optional auxiliary panel sheets, local weights and research exports
+private-view-key.json
+FEATURES-*.csv
+CITIZEN-*.csv
+URBAN_EXPERT-*.csv
+*lighting*-report.json
+*.gguf
+*.parquet
+*fieldwork*.csv

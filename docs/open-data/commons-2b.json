@@ -1,0 +1,264 @@
+{
+  "protocol": "commons-smoke-v1",
+  "technical_only": true,
+  "size": "2b",
+  "images": [
+    "37281e74d95d3f9713837bb03053381ba0646db10f2056bcb4ec6e7daa0cee51",
+    "ff58bd89d3eff38d6e7810e2bf8ab1f546e9a9f03c50d86d162208b8aebbba8a"
+  ],
+  "point_count": 1,
+  "weight_digests": [
+    "bd2179e37645d5435e0214e5399e5997408a7e9685ba527cbb60726e6a32fd99",
+    "4dc7bc5863d7fc3ad784acf677f72f009ab5fd3758855f1996b678b621817190"
+  ],
+  "server_version": "version: 1.2.0-dev (build 13728, commit 3aac6b710)\nbuilt with GNU 11.4.0 for Linux x86_64",
+  "server_sha256": "174d25468550ac45688c88bc0489eb6aedfa1dda5ad8f4fccc344eaaed29623e",
+  "server_options": [
+    "-c",
+    "6144",
+    "-b",
+    "512",
+    "-ub",
+    "256",
+    "-np",
+    "1",
+    "-t",
+    "6",
+    "-tb",
+    "6",
+    "-ngl",
+    "0",
+    "-ctk",
+    "q8_0",
+    "-ctv",
+    "q8_0",
+    "--image-max-tokens",
+    "1152",
+    "--image-min-tokens",
+    "1024",
+    "--alias",
+    "qwen-test",
+    "--no-webui",
+    "--no-warmup",
+    "--cache-ram",
+    "0"
+  ],
+  "generation": {
+    "temperature": 0,
+    "seed": 42,
+    "max_tokens": 2600,
+    "repeat_penalty": 1.12,
+    "stream": false
+  },
+  "prompt_sha256": {
+    "BASE": "e88d5736e912d84e6fec1ca24e7d5d21aa1c9e4c1d0b5263d037d9f686971053",
+    "GUIDED": "13d7ed38a982ed27d9efbbc7fd02934d3239997d62eea2393bd4ae171eaae519",
+    "EXPERT": "c4c31939acefe18c2e1a74c6c6152c75967bd5124a41b648bcd41bdade80ded0"
+  },
+  "schema_sha256": "836210ec75fb4d8c2a4299e31d745c1076c261918fb64ae63b4ebf08a4eb03a6",
+  "results": [
+    {
+      "view": 1,
+      "level": "BASE",
+      "finish": "stop",
+      "response_sha256": "8c7b69b0b6139008da30bf1863b9e96ed9fc85306de5e1f54d00a2bf3285ec37",
+      "protocol_valid": true,
+      "persian_screen": true,
+      "scores": {
+        "effective_sidewalk_width": 4,
+        "route_continuity": 4,
+        "physical_obstacles": 4,
+        "surface_quality": 4,
+        "crossing_conditions": 4,
+        "vegetation_greenery": 4,
+        "route_legibility": 4,
+        "vitality_activity": 4,
+        "visual_enclosure": 4,
+        "visual_clutter": 4,
+        "overall_quality": 4
+      },
+      "tokens": {
+        "prompt_tokens": 2220,
+        "completion_tokens": 1195
+      },
+      "quality_checks": {
+        "flags": [
+          "uniform_all_indices",
+          "repeated_reason"
+        ],
+        "repeated_indices": [
+          [
+            "physical_obstacles",
+            "crossing_conditions",
+            "route_legibility",
+            "vitality_activity",
+            "visual_enclosure",
+            "visual_clutter"
+          ]
+        ],
+        "judgeable_indices": 10
+      }
+    },
+    {
+      "view": 1,
+      "level": "GUIDED",
+      "finish": "stop",
+      "response_sha256": "999f592167996a07d52c6382a31136e8ee9cf3c3ed03a6af39ba9562e7dd870b",
+      "protocol_valid": true,
+      "persian_screen": true,
+      "scores": {
+        "effective_sidewalk_width": 4,
+        "route_continuity": 4,
+        "physical_obstacles": 4,
+        "surface_quality": 4,
+        "crossing_conditions": 4,
+        "vegetation_greenery": 4,
+        "route_legibility": 4,
+        "vitality_activity": 4,
+        "visual_enclosure": 4,
+        "visual_clutter": 4,
+        "overall_quality": null
+      },
+      "tokens": {
+        "prompt_tokens": 2710,
+        "completion_tokens": 920
+      },
+      "quality_checks": {
+        "flags": [
+          "uniform_all_indices"
+        ],
+        "repeated_indices": [],
+        "judgeable_indices": 10
+      }
+    },
+    {
+      "view": 1,
+      "level": "EXPERT",
+      "finish": "stop",
+      "response_sha256": "8f0d14d35e90600bd93de60f910e6a037c862dbf1e6da562698080e88876ce4f",
+      "protocol_valid": true,
+      "persian_screen": true,
+      "scores": {
+        "effective_sidewalk_width": 5,
+        "route_continuity": 5,
+        "physical_obstacles": 3,
+        "surface_quality": 5,
+        "crossing_conditions": 5,
+        "vegetation_greenery": 5,
+        "route_legibility": 5,
+        "vitality_activity": 3,
+        "visual_enclosure": 5,
+        "visual_clutter": 5,
+        "overall_quality": null
+      },
+      "tokens": {
+        "prompt_tokens": 4526,
+        "completion_tokens": 847
+      },
+      "quality_checks": {
+        "flags": [],
+        "repeated_indices": [],
+        "judgeable_indices": 10
+      }
+    },
+    {
+      "view": 2,
+      "level": "BASE",
+      "finish": "stop",
+      "response_sha256": "1ffc87c723c64c51ea0829adb58e385ed4cb3d02f085cc839b543c456eada496",
+      "protocol_valid": true,
+      "persian_screen": true,
+      "scores": {
+        "effective_sidewalk_width": 3,
+        "route_continuity": 4,
+        "physical_obstacles": 3,
+        "surface_quality": 4,
+        "crossing_conditions": 4,
+        "vegetation_greenery": 3,
+        "route_legibility": 4,
+        "vitality_activity": 3,
+        "visual_enclosure": 4,
+        "visual_clutter": 3,
+        "overall_quality": null
+      },
+      "tokens": {
+        "prompt_tokens": 2220,
+        "completion_tokens": 1417
+      },
+      "quality_checks": {
+        "flags": [],
+        "repeated_indices": [],
+        "judgeable_indices": 10
+      }
+    },
+    {
+      "view": 2,
+      "level": "GUIDED",
+      "finish": "stop",
+      "response_sha256": "eef97709b43dedd859283bc09bdfc1caf87d1fd8ce02f36dbef9d92a42de5b01",
+      "protocol_valid": true,
+      "persian_screen": true,
+      "scores": {
+        "effective_sidewalk_width": 3,
+        "route_continuity": 4,
+        "physical_obstacles": 3,
+        "surface_quality": 4,
+        "crossing_conditions": 4,
+        "vegetation_greenery": 3,
+        "route_legibility": 4,
+        "vitality_activity": 3,
+        "visual_enclosure": 4,
+        "visual_clutter": 4,
+        "overall_quality": null
+      },
+      "tokens": {
+        "prompt_tokens": 2710,
+        "completion_tokens": 1036
+      },
+      "quality_checks": {
+        "flags": [],
+        "repeated_indices": [],
+        "judgeable_indices": 10
+      }
+    },
+    {
+      "view": 2,
+      "level": "EXPERT",
+      "finish": "stop",
+      "response_sha256": "49de5943caef435fb9224cc9cc1b43b983ccaaf03f0ac60244dbb3cddbc67b05",
+      "protocol_valid": true,
+      "persian_screen": true,
+      "scores": {
+        "effective_sidewalk_width": 5,
+        "route_continuity": 5,
+        "physical_obstacles": 5,
+        "surface_quality": 5,
+        "crossing_conditions": 5,
+        "vegetation_greenery": 5,
+        "route_legibility": 5,
+        "vitality_activity": 3,
+        "visual_enclosure": 5,
+        "visual_clutter": 3,
+        "overall_quality": null
+      },
+      "tokens": {
+        "prompt_tokens": 4526,
+        "completion_tokens": 857
+      },
+      "quality_checks": {
+        "flags": [],
+        "repeated_indices": [],
+        "judgeable_indices": 10
+      }
+    }
+  ],
+  "run_date": "2026-12-27",
+  "runtime_archive_sha256": "c3522f56f9283d598c215741ce1e3ef1fc9f1e04ddd056a886d3e3daa7562e47",
+  "views_license": "CC-BY-3.0",
+  "photographer": "Ali Safdarian",
+  "views_date": "2016-01-07",
+  "source_pages": [
+    "https://commons.wikimedia.org/wiki/File:Valiasr_Intersections_-_panoramio_%281%29.jpg",
+    "https://commons.wikimedia.org/wiki/File:Valiasr_Intersections_-_panoramio.jpg"
+  ]
+}

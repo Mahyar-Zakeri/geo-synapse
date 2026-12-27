@@ -1,0 +1,78 @@
+<osm version="0.6" upload="never" copyright="© OpenStreetMap contributors" attribution="https://www.openstreetmap.org/copyright" license="https://opendatacommons.org/licenses/odbl/1-0/"><bounds minlat="35.6675318" minlon="51.4713290" maxlat="35.6715318" maxlon="51.4763290"/>
+<node id="471251571" lat="35.6708025" lon="51.4716578"/>
+<node id="601449370" lat="35.6690553" lon="51.4747271"/>
+<node id="2168858734" lat="35.6679635" lon="51.4721622"/>
+<node id="2168858751" lat="35.6679810" lon="51.4716714"/>
+<node id="2168858760" lat="35.6695341" lon="51.4719264"/>
+<node id="2168858764" lat="35.6690372" lon="51.4719103"/>
+<node id="2168858768" lat="35.6694191" lon="51.4720066"/>
+<node id="2168858773" lat="35.6689681" lon="51.4717813"/>
+<node id="3330388594" lat="35.6690565" lon="51.4748357"/>
+<node id="3330388595" lat="35.6686455" lon="51.4747568"/>
+<node id="3330401885" lat="35.6695167" lon="51.4720371"/>
+<node id="4551333881" lat="35.6690525" lon="51.4718388"/>
+<node id="4639189544" lat="35.6702984" lon="51.4766777"/>
+<node id="4639189545" lat="35.6703827" lon="51.4767920"/>
+<node id="4639189546" lat="35.6703221" lon="51.4767873"/>
+<node id="4639189547" lat="35.6702110" lon="51.4765432"/>
+<node id="4639189548" lat="35.6701436" lon="51.4762365"/>
+<node id="4648312859" lat="35.6672762" lon="51.4720729"/>
+<node id="4648313009" lat="35.6676773" lon="51.4723788"/>
+<node id="4648313011" lat="35.6677042" lon="51.4723333"/>
+<node id="4648313015" lat="35.6676304" lon="51.4722233"/>
+<node id="4648313017" lat="35.6675898" lon="51.4722463"/>
+<node id="4648313020" lat="35.6675516" lon="51.4722111"/>
+<node id="4648313021" lat="35.6674656" lon="51.4721808"/>
+<node id="4648313022" lat="35.6673850" lon="51.4721299"/>
+<node id="4648313023" lat="35.6676793" lon="51.4721203"/>
+<node id="4648313024" lat="35.6677738" lon="51.4720901"/>
+<node id="4648313025" lat="35.6677919" lon="51.4726985"/>
+<node id="4648313026" lat="35.6676106" lon="51.4724561"/>
+<node id="4648313027" lat="35.6676934" lon="51.4724213"/>
+<node id="4648313028" lat="35.6677812" lon="51.4723384"/>
+<node id="4648350250" lat="35.6681019" lon="51.4716998"/>
+<node id="4648350251" lat="35.6680481" lon="51.4720778"/>
+<node id="6018481344" lat="35.6690364" lon="51.4717541"/>
+<node id="6018481345" lat="35.6695734" lon="51.4719676"/>
+<node id="6105642434" lat="35.6686535" lon="51.4748382"/>
+<node id="6105642435" lat="35.6687698" lon="51.4748625"/>
+<node id="7039609031" lat="35.6677171" lon="51.4727709"/>
+<node id="8241093040" lat="35.6680459" lon="51.4721665"/>
+<node id="8241093041" lat="35.6678899" lon="51.4715488"/>
+<node id="9266851430" lat="35.6693123" lon="51.4737026"><tag k="railway" v="subway_entrance"/><tag k="name" v="آهنگ"/></node>
+<node id="9266851431" lat="35.6690125" lon="51.4736236"/>
+<node id="9683361355" lat="35.6675511" lon="51.4745682"/>
+<node id="9683361357" lat="35.6657295" lon="51.4738173"/>
+<node id="9683361369" lat="35.6662183" lon="51.4743673"/>
+<node id="9683361374" lat="35.6676110" lon="51.4742600"/>
+<node id="9683361377" lat="35.6656591" lon="51.4743008"/>
+<node id="9731644687" lat="35.6689944" lon="51.4718334"/>
+<node id="9797918281" lat="35.6707208" lon="51.4715479"/>
+<node id="13289319817" lat="35.6679010" lon="51.4720844"/>
+<node id="14075125225" lat="35.6692338" lon="51.4721700"><tag k="railway" v="station"/><tag k="station" v="subway"/><tag k="name:fa" v="آهنگ"/></node>
+<way id="206838892"><nd ref="2168858773"/><nd ref="9731644687"/><nd ref="2168858764"/><nd ref="2168858768"/><nd ref="2168858760"/><tag k="highway" v="footway"/></way>
+<way id="326403807"><nd ref="3330388594"/><nd ref="3330388595"/><tag k="highway" v="footway"/></way>
+<way id="469618930"><nd ref="4639189545"/><nd ref="4639189546"/><nd ref="4639189544"/><nd ref="4639189547"/><nd ref="4639189548"/><tag k="highway" v="footway"/></way>
+<way id="470656692"><nd ref="4648313017"/><nd ref="4648313020"/><nd ref="4648313021"/><nd ref="4648313022"/><nd ref="4648312859"/><tag k="highway" v="footway"/></way>
+<way id="470656693"><nd ref="4648313015"/><nd ref="4648313023"/><nd ref="4648313024"/><nd ref="4648313028"/><nd ref="4648313025"/><nd ref="4648313026"/><nd ref="4648313027"/><tag k="highway" v="footway"/></way>
+<way id="470656694"><nd ref="4648313009"/><nd ref="4648313027"/><nd ref="4648313025"/><tag k="highway" v="footway"/></way>
+<way id="470656695"><nd ref="4648313011"/><nd ref="4648313028"/><tag k="highway" v="footway"/></way>
+<way id="470659430"><nd ref="2168858751"/><nd ref="2168858734"/><tag k="highway" v="footway"/></way>
+<way id="470659432"><nd ref="2168858751"/><nd ref="4648350250"/><tag k="highway" v="steps"/></way>
+<way id="470659433"><nd ref="2168858734"/><nd ref="8241093040"/><nd ref="4648350251"/><tag k="highway" v="steps"/></way>
+<way id="638609241"><nd ref="6018481344"/><nd ref="2168858773"/><tag k="highway" v="steps"/></way>
+<way id="638609242"><nd ref="6018481344"/><nd ref="4551333881"/><tag k="highway" v="footway"/></way>
+<way id="638609243"><nd ref="6018481345"/><nd ref="2168858760"/><tag k="highway" v="steps"/></way>
+<way id="638609244"><nd ref="6018481345"/><nd ref="3330401885"/><tag k="highway" v="footway"/></way>
+<way id="651003355"><nd ref="3330388595"/><nd ref="6105642434"/><tag k="highway" v="steps"/></way>
+<way id="651003357"><nd ref="3330388594"/><nd ref="601449370"/><tag k="highway" v="steps"/></way>
+<way id="651003358"><nd ref="6105642434"/><nd ref="6105642435"/><tag k="highway" v="footway"/></way>
+<way id="753434810"><nd ref="7039609031"/><nd ref="4648313025"/><tag k="highway" v="footway"/></way>
+<way id="886275400"><nd ref="4648350251"/><nd ref="13289319817"/><nd ref="4648313024"/><tag k="highway" v="footway"/></way>
+<way id="886275401"><nd ref="4648350250"/><nd ref="8241093041"/><tag k="highway" v="footway"/></way>
+<way id="1004348707"><nd ref="9266851430"/><nd ref="9266851431"/><tag k="highway" v="footway"/></way>
+<way id="1053682416"><nd ref="9683361377"/><nd ref="9683361369"/><nd ref="9683361355"/><tag k="highway" v="footway"/></way>
+<way id="1053682419"><nd ref="9683361357"/><nd ref="9683361374"/><tag k="highway" v="footway"/></way>
+<way id="1067073445"><nd ref="471251571"/><nd ref="9797918281"/><tag k="highway" v="footway"/></way>
+<relation id="15912974"><tag k="public_transport" v="stop_area"/><member type="node" ref="9266851430" role=""/><member type="node" ref="14075125225" role="station"/></relation>
+</osm>

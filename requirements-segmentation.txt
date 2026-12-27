@@ -1,0 +1,4 @@
+# Optional, in addition to requirements.txt. No model weights included.
+onnx>=1.17,<2
+onnxruntime>=1.20,<2
+protobuf>=6.33.5,<8

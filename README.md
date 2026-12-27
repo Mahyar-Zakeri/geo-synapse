@@ -1,8 +1,48 @@
 # GeoSynapse
 
-GeoSynapse is a Persian-language research dashboard for evaluating pedestrian conditions around Tehran transit stations using Google Street View. It records sampling geometry, imagery provenance, image review, paired vision-model outputs, and independent human ratings.
+GeoSynapse is a Persian-language research dashboard for evaluating pedestrian conditions around Tehran transit stations using reviewed field photographs or Google Street View. It records sampling geometry, imagery provenance, image review, paired vision-model outputs, and independent human ratings.
 
 The default study is **Valiasr Metro (Teatr-e Shahr)** at Valiasr and Enghelab. Its map center is `35.7012551, 51.4052694` and its displayed radius is 100 m. Meydan-e Valiasr Metro appears as a separate station in the transit layer. [Valiasr Metro station](https://www.openstreetmap.org/node/5162910432)
+
+## مسیر پژوهش و اجرای محلی
+
+برای شروع، [برنامهٔ پژوهش و معیار پایان هر مرحله](docs/RESEARCH_PLAN_FA.md) را ببینید. می‌توانید عکس‌های مجاز برداشت میدانی را در داشبورد ثبت و با مدل‌های محلی کار کنید. گزینهٔ «ثبت و جابه‌جایی نقطه بدون پیش‌نمایش گوگل» در بالای نقشه است.
+
+| هدف | راهنما |
+|---|---|
+| ثابت نگه‌داشتن عکس‌ها و سنجش تکرارپذیری دو مدل | [اجرای محلی و مقایسهٔ تکرارها](docs/RETEST.md) |
+| استخراج نشانه‌های فارسی، ساخت ماسک محلی و سنجش سبزینگی | [شواهد متن و تصویر](docs/VISUAL_EVIDENCE.md) |
+| آماده‌سازی شبکه از OSM و اندازه‌گیری طول مسیر مشاهده‌شده | [تحلیل مسیر و خروجی QGIS](docs/NETWORK.md) |
+| آزمون با دادهٔ ساختگی و مشارکت عمومی | [راهنمای مشارکت](CONTRIBUTING.md) |
+
+برای بررسی خروجی بدون تصویر یا GPU، بعد از نصب وابستگی‌ها دستور زیر را از ریشهٔ پروژه اجرا کنید. در نمونه یک مسیر جداافتاده است. هیچ امتیازی برای بخش‌های فاقد داده تولید نمی‌شود.
+
+```sh
+python -m app.services.network_service docs/examples/network.json --output artifacts/walk-demo
+```
+
+## وضعیت پژوهش با دادهٔ باز
+
+این مسیر با عکس مجاز، مدل‌های محلی و دادهٔ باز کار می‌کند و برای اجرای آن به حساب سرویس نقشه یا هوش مصنوعی ابری نیازی نیست. ابزارها و داده‌های جدید [شرایط استفادهٔ جداگانه](CONTRIBUTING.md#licensing) دارند.
+
+| مرحله | خروجی قابل بررسی | پیش‌نیاز نتیجهٔ پژوهشی |
+|---|---|---|
+| P0 | [هشت ورودی تئاتر شهر و ۱۱۲ هدف بازدید](docs/open-data/README.md)، [تعریف پیشنهادی تجهیزات روشنایی](docs/LIGHTING.md) | تأیید اتصال‌ها، تعیین فرضیه و بازیابی ۴۴ نمای مجاز قبلی یا تثبیت نمونهٔ تازه |
+| P1 | [آزمون واقعی Qwen3-VL روی دو عکس تاریخی](docs/COMMONS_PROBE.md)، اجرای محلی دو اندازهٔ مدل در سه سطح راهنمایی | اجرای هر دو اندازه روی نمونهٔ پژوهش، کنترل دستی دلایل و تکرار آزمایش |
+| P2 | [سنجش سبزینگی و کنترل ماسک](docs/MASK_VALIDATION.md)، [فرم مستقل و شمارش پاسخ‌ها](docs/HUMAN_PANELS.md) | ماسک مرجع شهری و سه پاسخ مستقل از کارشناسان و سه پاسخ از شهروندان برای هر نما |
+| P3 | [انتخاب پنج مترو و پنج BRT](docs/STATION_PLAN.md)، [بررسی تک‌تک ایستگاه‌ها روی OSM](docs/STOP_AUDIT.md) | بررسی میدانی نامزدها، کفایت نمونه و گردآوری عکس‌های جداگانهٔ [مطالعهٔ اصلی](docs/MAIN_PHASE.md) |
+| P4 | [نقشهٔ مسیرها و گزارش پوشش](docs/WALK_REPORT.md)، [حساسیت الگوی مکانی](docs/SPATIAL_SENSITIVITY.md) | کیفیت، اولویت بازدید و خوشه‌ها پس از تأیید شبکه و تأمین دادهٔ کافی قابل تفسیرند. |
+
+### دو محاسبهٔ آفلاین با دادهٔ واقعی
+
+پس از نصب وابستگی‌ها در ریشهٔ پروژه، برای هر اجرا پوشه و نام خروجی جدید انتخاب کنید.
+
+```sh
+python -m app.services.teatr_audit --output artifacts/teatr
+python -m app.services.stop_audit docs/open-data/stops/selected.csv docs/open-data/stops --output artifacts/stop-audit.json
+```
+
+برای مشاهدهٔ محدوده‌های ۱۰۰، ۲۰۰ و ۳۰۰ متری، فایل `artifacts/teatr/report.html` را باز کنید. برگهٔ `fieldwork.csv` و لایه‌های QGIS همراه آن هستند. در مدل ۳۰۰ متری، مجموع ۲٬۰۹۶٫۴ متر از مسیرهای ثبت‌شده به هفت ورودی وصل‌اند. طول دارای نمرهٔ تأییدشده صفر است و نمرهٔ ایستگاه هنوز معلوم نیست. منبع هندسه © [مشارکت‌کنندگان OpenStreetMap](https://www.openstreetmap.org/copyright) با مجوز ODbL 1.0 است.
 
 ## برداشت پیاده‌رو با انتخاب عکس
 
@@ -12,7 +52,7 @@ The default study is **Valiasr Metro (Teatr-e Shahr)** at Valiasr and Enghelab. 
 
 ۳. زاویه‌ها را ببینید و دریافت سه نما را بزنید. برای نمونه با انتخاب غرب، نماهای چپ، مستقیم و راست به ترتیب در زاویه‌های ۲۲۵، ۲۷۰ و ۳۱۵ درجه از همان پانوراما با میدان دید درخواستی ۸۰ درجه ذخیره می‌شوند. در صورت قطع دریافت، از **تکمیل نماهای پیاده‌رو** استفاده کنید. تغییر جهت پس از ثبت مستلزم رد یا حذف نماهای فعال قبلی است.
 
-۴. هر عکس را بازبینی کنید. فقط نماهایی را تأیید کنید که مسیر مورد نظر در آن‌ها قابل بررسی است. در «ارزیابی و نتایج» برای عکس‌های تازه بستهٔ جدید بسازید. بسته‌ها و خروجی‌های پیشین را جدا نگه دارید. در صورت وجود هر دو روش، انتخاب روش برداشت در بخش توصیف متنی نمایش داده می‌شود.
+۴. هر عکس را بازبینی کنید. اگر محل کاملاً دیده می‌شود و پیاده‌رو وجود ندارد، همین مشاهده را ثبت کنید. نمای پنهان یا خارج از قاب را کنار بگذارید. در «ارزیابی و نتایج» برای عکس‌های تازه بستهٔ جدید بسازید. بسته‌ها و خروجی‌های پیشین را جدا نگه دارید. در صورت وجود هر دو روش، انتخاب روش برداشت در بخش توصیف متنی نمایش داده می‌شود.
 
 جهت دوربین نشان‌دهندهٔ ضلع جغرافیایی پیاده‌رو نیست. روش انتخاب در `directed_capture.plan.method` با مقدار `preview_heading` ثبت می‌شود. اگر مکان دوربین معلوم نباشد، مختصات نقطه با برچسب `sample_point` ثبت می‌شود و خط دید جغرافیایی تولید نمی‌شود.
 
@@ -49,7 +89,7 @@ Compose binds to `127.0.0.1:8010` by default and reads `.env` when present. The 
 
 ## Optional local inference
 
-The Colab workflow below runs both models without local inference. For local API experiments only, install Ollama, run `ollama pull qwen3-vl:2b-instruct`, set `AI_BACKEND=ollama` and `OLLAMA_MODEL=qwen3-vl:2b-instruct` in `.env` and restart the app. When using Docker, point `OLLAMA_DOCKER_HOST` to an address reachable from the container.
+The [local scoring workflow](docs/RETEST.md) supports both models without Colab. The optional Colab workflow below runs both models without local inference. For local API experiments only, install Ollama, run `ollama pull qwen3-vl:2b-instruct`, set `AI_BACKEND=ollama` and `OLLAMA_MODEL=qwen3-vl:2b-instruct` in `.env` and restart the app. When using Docker, point `OLLAMA_DOCKER_HOST` to an address reachable from the container.
 
 The optional metadata check uses `GOOGLE_MAPS_API_KEY` when configured. The direction picker reports missing views at the selected point. If the viewer returns the same image for neighboring points, the dashboard identifies the point with the existing image. At Teatr-e Shahr, Google returned the four views already registered at `TEATR-02` when asked for `TEATR-06`. Repeated attempts with the same panorama produce the same result. Select a distinct panorama or record the coverage limitation when planning the sample.
 
@@ -57,7 +97,7 @@ Adding a point from the map or dragging an unobserved point opens a Google Stree
 
 ## مقایسهٔ مکانی ایستگاه
 
-برای هر نقطه عکس‌ها را تأیید، رد یا برای بعد نگه دارید. برای این کار نیازی به انتخاب گروه پژوهشی نیست. عکس‌های ردشده در گردآوری می‌مانند. بستهٔ امتیازدهی از عکس‌های تأییدشدهٔ برداشت جدید ساخته می‌شود. عکس‌های قدیمیِ ویژهٔ اعتبارسنجی انسانی جدا می‌مانند.
+برای هر نقطه عکس‌ها را تأیید، رد یا برای بعد نگه دارید. پایلوت گروه پیش‌فرض است. برای ارزیابی انسانی، نقاط مستقل را هنگام بازبینی در گروه اعتبارسنجی قرار دهید. عکس‌های ردشده در گردآوری می‌مانند. بستهٔ امتیازدهی از عکس‌های تأییدشدهٔ برداشت جدید ساخته می‌شود. عکس‌های قدیمیِ ویژهٔ اعتبارسنجی انسانی جدا می‌مانند.
 
 در **ارزیابی و نتایج ← مقایسهٔ مکانی** بستهٔ امتیازدهی، دفترچه و `run_validation_scores.py` را بگیرید. گام ۳ دفترچه نوع بسته را خودکار تشخیص می‌دهد. فایل `pilot-scores.json` را در همین بخش باز کنید. نام فایل برای سازگاری با نسخه‌های قبل حفظ شده است. اختلاف دو مدل به‌تنهایی دقت آن‌ها را نشان نمی‌دهد. [راهنمای اجرا، پیشینه و روش تحلیل](docs/TEATR_GIS_PILOT.md)
 

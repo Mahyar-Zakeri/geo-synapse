@@ -1,0 +1,24 @@
+{
+  "station_id": "SYNTHETIC",
+  "entrances": ["gate"],
+  "corridors": [
+    {
+      "segment_id": "A",
+      "from_node": "gate",
+      "to_node": "corner",
+      "vertices": [[35.0, 51.0], [35.0005, 51.0], [35.0005, 51.001]]
+    },
+    {
+      "segment_id": "B",
+      "from_node": "corner",
+      "to_node": "end",
+      "vertices": [[35.0005, 51.001], [35.0025, 51.001]]
+    },
+    {
+      "segment_id": "C",
+      "from_node": "island",
+      "to_node": "other",
+      "vertices": [[35.0001, 51.0001], [35.0001, 51.0011]]
+    }
+  ]
+}

@@ -5,14 +5,16 @@ import json
 import math
 import re
 import sqlite3
+from functools import lru_cache
+from zipfile import ZIP_DEFLATED, ZipFile
 from typing import Optional
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from starlette.background import BackgroundTask
 from PIL import Image, UnidentifiedImageError
-from app.models.collection import CollectionRequest, CoverageReview, GoogleCaptureRequest, GooglePointPreview, ImageReview, RemoteImageRequest, Source
+from app.models.collection import CollectionRequest, CoverageReview, GoogleCaptureRequest, GooglePointPreview, ImageReview, RemoteImageRequest, UploadSource
 from app.models.evaluation import EvaluationRecord, MODEL_EVALUATOR_TYPES, PROMPT_LEVELS
-from app.services.remote_imagery_service import ProviderError, SOURCES, download_bytes, validate_source_url
+from app.services.remote_imagery_service import IMAGE_SOURCES, ProviderError, SOURCES, download_bytes, validate_source_url
 from app.services.google_streetview_service import capture_google_cardinal_directions, capture_google_streetview
 from app.models.collection import DirectedCaptureRequest, SidewalkSelection
 from app.services.directed_service import directed_plan, preview_key, sidewalk_views
@@ -22,12 +24,42 @@ from app.services.pilot_service import pilot_report
 from app.services.point_text_service import PointTextBundleRequest, build_point_text_bundle
 from app.services.sampling_service import haversine_distance
 from app.services.stats_service import validation_report
-from app.services.benchmark_service import benchmark_report, build_benchmark_bundle, pilot_coverage
-from app.services.spatial_service import aggregate_segment_scores, calculate_station_weighted_score, calculate_global_morans_i, calculate_getis_ord_gi
+from app.services.benchmark_service import (
+    benchmark_report, build_benchmark_bundle, digest, eligible, human_panels,
+    matches_frozen_view, mixed_segment_points, panel_progress, pilot_coverage, survey_views,
+)
+from app.services.spatial_service import aggregate_segment_scores, calculate_station_weighted_score, spatial_sensitivity
 from app.prompts.rubrics import INDICES_METADATA
-from app.repository import now
+from app.repository import PanelConflict, now
 
 router = APIRouter(prefix='/api')
+
+
+@lru_cache(maxsize=1)
+def _public_teatr():
+    """Only the fixed, attributed OSM snapshot. Never include workspace records."""
+    from app.services.teatr_audit import SNAPSHOT, documents, field_sheet
+    files, html = documents()
+    stream = io.BytesIO()
+    with ZipFile(stream, 'w', compression=ZIP_DEFLATED) as z:
+        for name, data in files.items():
+            z.writestr(name, json.dumps(data, ensure_ascii=False, allow_nan=False))
+        z.writestr('fieldwork.csv', field_sheet(files['targets.geojson']).encode('utf-8-sig'))
+        z.writestr('report.html', html)
+        z.writestr('README.md', SNAPSHOT.with_name('README.md').read_bytes())
+        z.writestr('teatr.xml', SNAPSHOT.read_bytes())
+    return html, stream.getvalue()
+
+
+@router.get('/open-data/teatr/map', response_class=Response)
+def public_teatr_map():
+    return Response(_public_teatr()[0], media_type='text/html')
+
+
+@router.get('/open-data/teatr/layers', response_class=Response)
+def public_teatr_layers():
+    return Response(_public_teatr()[1], media_type='application/zip', headers={
+        'Content-Disposition': 'attachment; filename="teatr-open-walks.zip"'})
 
 
 @router.get('/rubrics')
@@ -100,9 +132,9 @@ def export(station_id: str, request: Request, format: str = 'geojson'):
     if format == 'csv':
         output = io.StringIO(newline='')
         writer = csv.writer(output)
-        writer.writerow(['station_id','point_id','segment_id','latitude','longitude','geometry_status','recommended_headings','status','accepted_images','missing_headings',*SOURCES])
+        writer.writerow(['station_id','point_id','segment_id','latitude','longitude','geometry_status','recommended_headings','status','accepted_images','missing_headings','field_photos','observed_absences',*SOURCES])
         for p in pts:
-            writer.writerow([station_id,p['point_id'],p['segment_id'],p['latitude'],p['longitude'],p['geometry_status'],json.dumps(p['recommended_headings']),p['status'],p['accepted_images_count'],json.dumps(p['missing_headings']),*[p['sources'][s]['status'] for s in SOURCES]])
+            writer.writerow([station_id,p['point_id'],p['segment_id'],p['latitude'],p['longitude'],p['geometry_status'],json.dumps(p['recommended_headings']),p['status'],p['accepted_images_count'],json.dumps(p['missing_headings']),p['field_photos'],p['observed_absences'],*[p['sources'][s]['status'] for s in SOURCES]])
         return Response('\ufeff'+output.getvalue(),media_type='text/csv; charset=utf-8',headers={'Content-Disposition':'attachment; filename=coverage.csv'})
     if format != 'geojson':
         raise HTTPException(422, 'قالب خروجی باید csv یا geojson باشد.')
@@ -157,21 +189,22 @@ def survey_images(station_id: str, request: Request, cohort_id: Optional[str] = 
     service = services(request)
     active_station(service, station_id)
     fields = ('image_id', 'point_id', 'azimuth_heading', 'file_url')
-    frozen = None
-    if cohort_id is not None:
-        manifest = service.repo.validation_cohort(station_id, cohort_id)
-        if manifest.get('dataset_split') == 'pilot':
-            raise ValueError('مجموعهٔ پایلوت برای فرم اعتبارسنجی قابل استفاده نیست.')
-        frozen = {image['image_id']: image['sha256'] for image in manifest['images']}
-    return {'images': [{key: image[key] for key in fields}
-        for image in service.images(station_id)
-        if image['review_status'] == 'ACCEPTED' and image['dataset_split'] == 'validation'
-        and (frozen is None or frozen.get(image['image_id']) == image.get('stored_sha256'))]}
+    images = survey_views(service, station_id, cohort_id)
+    return {'images': [{key: image[key] for key in fields} for image in images]}
+
+
+@router.get('/stations/{station_id}/panel-status')
+def panel_status(station_id: str, cohort_id: str, request: Request):
+    service = services(request)
+    active_station(service, station_id)
+    views = survey_views(service, station_id, cohort_id)
+    frozen = {v['image_id']: v for v in views}
+    return panel_progress(cohort_id, frozen, human_panels(service, station_id, frozen))
 
 
 @router.post('/images/upload')
 async def upload(request: Request, file: UploadFile = File(...), station_id: str = Form(...), point_id: str = Form(...),
-    source: Source = Form(...), azimuth_heading: float = Form(...), source_url: str = Form(''),
+    source: UploadSource = Form(...), azimuth_heading: float = Form(...), source_url: str = Form(''),
     image_latitude: float = Form(...), image_longitude: float = Form(...), captured_at: str = Form(''),
     attribution: str = Form(...), license_note: str = Form(...)):
     service = services(request)
@@ -237,8 +270,8 @@ def evaluate_image(image_id: str, request: Request, run):
     if not image:
         raise HTTPException(404, 'تصویر پیدا نشد.')
     active_station(service, image['station_id'])
-    if image['source'] not in SOURCES:
-        raise HTTPException(422, 'ارزیابی برای تصاویر نمای خیابان گوگل انجام می‌شود.')
+    if image['source'] not in IMAGE_SOURCES:
+        raise HTTPException(422, 'منبع تصویر برای ارزیابی پشتیبانی نمی‌شود.')
     try:
         return {'evaluations': run(image, service.repo, service.settings)}
     except ProviderError as error:
@@ -251,22 +284,27 @@ def evaluate_image(image_id: str, request: Request, run):
 
 
 @router.post('/evaluations/submit')
-def submit(record: EvaluationRecord, request: Request):
+def submit(record: EvaluationRecord, request: Request, cohort_id: Optional[str] = None):
     service = services(request)
     image = service.repo.image(record.image_id)
-    if not image or image['source'] not in SOURCES or image['review_status'] != 'ACCEPTED' or image['dataset_split'] != 'validation':
+    if not image or image['source'] not in IMAGE_SOURCES or not eligible(image, 'validation'):
         raise HTTPException(422,'فقط تصاویر پذیرفته‌شده در مجموعه اعتبارسنجی قابل ارزیابی انسانی‌اند.')
     active_station(service, image['station_id'])
-    existing = [e for e in service.repo.evaluations(image['station_id']) if e['image_id'] == record.image_id and e['evaluator_type'] in ('CITIZEN','URBAN_EXPERT')]
-    if any(e['evaluator_id'] == record.evaluator_id for e in existing):
-        raise HTTPException(409,'این کد ناشناس قبلاً این تصویر را ارزیابی کرده است.')
-    if sum(e['evaluator_type'] == record.evaluator_type for e in existing) >= 3:
-        raise HTTPException(409,'سه ارزیابی این گروه کامل شده است.')
+    if cohort_id is not None:
+        views = survey_views(service, image['station_id'], cohort_id)
+        if record.image_id not in {v['image_id'] for v in views}:
+            raise HTTPException(422, 'تصویر انتخابی عضو مجموعهٔ ثابت فرم نیست.')
+    path = service.settings.upload_dir / image['file_name']
+    if not path.is_file() or digest(path.read_bytes()) != image['stored_sha256']:
+        raise HTTPException(422, 'فایل تصویر ارزیابی تغییر کرده یا در دسترس نیست.')
     data = record.model_dump(mode='json')
-    data['created_at'] = now()
-    data.update(evaluator_key=f'{record.image_id}:{record.evaluator_id}', dataset_split=image['dataset_split'])
+    data.update(created_at=now(), dataset_split=image['dataset_split'], image_sha256=image['stored_sha256'])
+    if cohort_id is not None:
+        data['cohort_id'] = cohort_id
     try:
         service.repo.add_evaluations([data])
+    except PanelConflict as exc:
+        raise HTTPException(409, str(exc)) from None
     except sqlite3.IntegrityError:
         raise HTTPException(409,'ارزیابی تکراری است.') from None
     return {'evaluation_id':data['evaluation_id']}
@@ -287,7 +325,11 @@ def evaluations(request: Request, station_id: Optional[str] = None, evaluator_ty
 def validate(station_id: str, request: Request, experiment_id: Optional[str] = None):
     service = services(request)
     service.registry.station(station_id)
-    return validation_report(service.images(station_id), service.repo.evaluations(station_id), experiment_id)
+    images = survey_views(service, station_id)
+    # Keep the experiment picker available before any independent panels exist.
+    # validation_report indexes every experiment, but pairs only validation images.
+    images.extend(i for i in service.images(station_id) if i['dataset_split'] != 'validation')
+    return validation_report(images, service.repo.evaluations(station_id), experiment_id)
 
 
 @router.get('/stations/{station_id}/pilot-coverage')
@@ -300,6 +342,20 @@ def coverage_layer(station_id: str, request: Request):
 @router.post('/stations/{station_id}/pilot-bundle')
 def pilot_bundle(station_id: str, request: Request):
     return scoring_zip(station_id, request, 'pilot')
+
+
+@router.get('/stations/{station_id}/main-coverage')
+def main_coverage_layer(station_id: str, request: Request):
+    service = services(request)
+    active_station(service, station_id)
+    images = [image for image in service.images(station_id) if eligible(image, 'main')]
+    service.repo.check_split(station_id, 'main', images)
+    return pilot_coverage(service, station_id, images, 'main')
+
+
+@router.post('/stations/{station_id}/main-bundle')
+def main_bundle(station_id: str, request: Request):
+    return scoring_zip(station_id, request, 'main')
 
 
 @router.post('/stations/{station_id}/validation-bundle')
@@ -323,6 +379,13 @@ def compare_pilot(station_id: str, submission: dict, request: Request):
     return benchmark_report(service, station_id, submission, 'pilot')
 
 
+@router.post('/stations/{station_id}/main-comparison')
+def compare_main(station_id: str, submission: dict, request: Request):
+    service = services(request)
+    active_station(service, station_id)
+    return benchmark_report(service, station_id, submission, 'main')
+
+
 @router.post('/stations/{station_id}/validation-comparison')
 def compare_validation(station_id: str, submission: dict, request: Request):
     service = services(request)
@@ -335,41 +398,57 @@ def spatial(station_id: str, request: Request, experiment_id: Optional[str] = No
     service = services(request)
     station = active_station(service, station_id)
     corridors = station.get('corridors', [])
-    images = [i for i in service.images(station_id) if i['review_status'] == 'ACCEPTED']
+    images = survey_views(service, station_id)
     evaluations = service.repo.evaluations(station_id)
-    validation = validation_report(images,evaluations,experiment_id)
+    validation = validation_report(images, evaluations, experiment_id)
     chosen = prompt_type if prompt_type in PROMPT_LEVELS and prompt_type in validation['prompt_levels'] else None
     overall_matches = [
         set(validation['groups'][group]['overall_quality']['image_ids'])
         for group in ('CITIZEN', 'URBAN_EXPERT')
     ]
-    ready = bool(chosen and experiment_id and corridors and len(set.intersection(*overall_matches)) >= 5)
+    main_images = [v for v in service.images(station_id) if eligible(v, 'main')]
+    service.repo.check_split(station_id, 'main', main_images)
+    ready = bool(chosen and experiment_id and corridors and main_images and len(set.intersection(*overall_matches)) >= 5)
     by_segment, point_scores = {}, {}
     if ready:
+        mixed = set(mixed_segment_points([
+            dict(point_id=i['point_id'], reviewed_segment_id=i.get('review', {}).get('reviewed_segment_id') or i['segment_id'])
+            for i in main_images
+        ]))
         corridor_ids = {segment['segment_id'] for segment in corridors}
-        for image in images:
-            if image['dataset_split'] == 'pilot' or image['segment_id'] not in corridor_ids:
+        for image in main_images:
+            segment_id = image.get('review', {}).get('reviewed_segment_id') or image['segment_id']
+            if segment_id not in corridor_ids:
                 continue
-            matches = [e for e in evaluations if e['image_id'] == image['image_id'] and e.get('experiment_id') == experiment_id and e['evaluator_type'] == 'MLLM_'+chosen]
+            matches = [e for e in evaluations if e['image_id'] == image['image_id']
+                       and e.get('dataset_split') == 'main' and e.get('experiment_id') == experiment_id
+                       and e['evaluator_type'] == 'MLLM_'+chosen]
             if matches:
                 latest = matches[-1]
-                by_segment.setdefault(image['segment_id'],[]).append(latest)
-                if latest.get('overall_quality') is not None:
+                if (latest.get('image_sha256') != image['stored_sha256']
+                        or not matches_frozen_view(None, image, service.settings.upload_dir)):
+                    raise ValueError('فایل تصویر مطالعهٔ اصلی تغییر کرده یا در دسترس نیست.')
+                by_segment.setdefault(segment_id,[]).append(latest)
+                if image['point_id'] not in mixed and latest.get('overall_quality') is not None:
                     point_scores.setdefault(image['point_id'],[]).append(latest['overall_quality'])
+    ready = ready and any(row.get('overall_quality') is not None for rows in by_segment.values() for row in rows)
     segments = aggregate_segment_scores(by_segment, corridors)
-    sampled = [p for p in service.registry.base_points(station_id) if p['point_id'] in point_scores]
+    sampled = sorted((p for p in service.registry.points(station_id) if p['point_id'] in point_scores),
+                     key=lambda p: p['point_id'])
     values = [sum(point_scores[p['point_id']])/len(point_scores[p['point_id']]) for p in sampled]
     coords = [(p['latitude'],p['longitude']) for p in sampled]
-    clusters = [
-        dict(cluster, point_id=sampled[cluster['point_index']]['point_id'],
-             latitude=coords[cluster['point_index']][0], longitude=coords[cluster['point_index']][1])
-        for cluster in calculate_getis_ord_gi(values, coords)
-    ]
+    sensitivity = spatial_sensitivity(values, coords)
+    for scenario in sensitivity['radii']:
+        for cluster in scenario['local']:
+            idx = cluster['point_index']
+            cluster.update(point_id=sampled[idx]['point_id'], latitude=coords[idx][0], longitude=coords[idx][1])
+    primary = next(row for row in sensitivity['radii'] if row['radius_meters'] == 150)
     return dict(status='OK' if ready else 'AWAITING_VALIDATED_MODEL_SELECTION',
-        experiment_id=experiment_id, prompt_type=chosen,
+        experiment_id=experiment_id, prompt_type=chosen, dataset_split='main',
         message='کیفیت پایین پیشنهاد بررسی است و به‌تنهایی اولویت قطعی مداخله نیست.',
         station_weighted_quality=calculate_station_weighted_score(segments), segments=segments,
-        spatial_autocorrelation=calculate_global_morans_i(values,coords), local_clusters=clusters)
+        spatial_autocorrelation=primary['global'], local_clusters=primary['local'],
+        spatial_sensitivity=sensitivity)
 
 
 @router.post('/stations/{station_id}/custom-points')

@@ -1,0 +1,12 @@
+<osm version="0.6" upload="never" copyright="© OpenStreetMap contributors" attribution="https://www.openstreetmap.org/copyright" license="https://opendatacommons.org/licenses/odbl/1-0/"><bounds minlat="35.7894830" minlon="51.4887130" maxlat="35.7934830" maxlon="51.4937130"/>
+<node id="1680730375" lat="35.7899671" lon="51.4906085"/>
+<node id="2355684133" lat="35.7891736" lon="51.4904281"/>
+<node id="2355684134" lat="35.7894198" lon="51.4905657"/>
+<node id="2355684135" lat="35.7898110" lon="51.4906798"/>
+<node id="4460622291" lat="35.7894540" lon="51.4905757"/>
+<node id="4467010289" lat="35.7916793" lon="51.4914009"><tag k="highway" v="bus_stop"/><tag k="ref" v="1082"/><tag k="name:fa" v="گلشن غربی"/></node>
+<node id="8377844993" lat="35.7916602" lon="51.4914768"><tag k="highway" v="bus_stop"/><tag k="ref" v="1019"/><tag k="name:fa" v="گلشن شرقی"/></node>
+<way id="226834406"><nd ref="2355684133"/><nd ref="2355684134"/><nd ref="4460622291"/><nd ref="2355684135"/><nd ref="1680730375"/><tag k="highway" v="footway"/></way>
+<relation id="12204285"><tag k="route" v="bus"/><tag k="ref" v="109"/><member type="node" ref="8377844993" role="platform"/></relation>
+<relation id="17540483"><tag k="route" v="bus"/><tag k="ref" v="109"/><member type="node" ref="4467010289" role="platform"/></relation>
+</osm>
