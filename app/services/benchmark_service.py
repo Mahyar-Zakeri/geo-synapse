@@ -9,6 +9,7 @@ from zipfile import ZipFile
 from app.models.evaluation import EvaluationOutput, PROMPT_LEVELS
 from app.prompts.rubrics import INDICES_METADATA
 from app.services.mllm_service import MODEL_SCHEMA, OLLAMA_OPTIONS, PROMPTS
+from app.services.paired_effects import prompt_effects
 from app.services.sampling_service import haversine_distance
 from app.services.stats_service import (
     calculate_ordinal_krippendorff_alpha, calculate_prediction_metrics, calculate_quadratic_weighted_kappa,
@@ -17,7 +18,14 @@ from app.services.stats_service import (
 
 MODELS = ('qwen3-vl:2b-instruct', 'qwen3-vl:8b-instruct')
 GROUPS = ('URBAN_EXPERT', 'CITIZEN')
-QC_FIELDS = ('sidewalk_visible', 'location_verified', 'privacy_checked', 'rights_confirmed')
+QC_FIELDS = ('location_verified', 'privacy_checked', 'rights_confirmed')
+
+
+def observation(image):
+    review = image.get('review', {})
+    return dict(source=image['source'], captured_at=image.get('captured_at'),
+                sidewalk_absent=review.get('sidewalk_absent', False),
+                reviewed_segment_id=review.get('reviewed_segment_id', ''))
 
 
 def digest(content):
@@ -26,9 +34,12 @@ def digest(content):
 
 def eligible(image, split='validation'):
     capture = image.get('directed_capture')
+    review = image.get('review', {})
+    has_observation = (review.get('sidewalk_visible') is True) != (review.get('sidewalk_absent') is True)
     return ((not capture or capture['plan']['method'] == 'preview_heading')
             and image['review_status'] == 'ACCEPTED' and image['dataset_split'] == split
-            and all(image.get('review', {}).get(field) is True for field in QC_FIELDS))
+            and has_observation
+            and all(review.get(field) is True for field in QC_FIELDS))
 
 
 def check_validation_independence(service, station_id, station_images, images):
@@ -57,6 +68,9 @@ def pilot_coverage(service, station_id, images):
                           distance_m=round(distance, 1), images=len(views), directions=len(headings),
                           sidewalk_views=sum(v.get('directed_capture', {}).get('plan', {}).get('method') == 'preview_heading' for v in views),
                           headings=','.join(f'{angle:g}' for angle in headings), cardinal_count=len(cardinal),
+                          observed_absences=sum(v['review'].get('sidewalk_absent', False) for v in views),
+                          assigned_views=sum(bool(v['review'].get('reviewed_segment_id')) for v in views),
+                          field_photos=sum(v['source'] == 'FIELD_PHOTO' for v in views),
                           unknown_dates=sum(not view.get('captured_at') for view in views),
                           sample_location_only=sum(view.get('camera_location_source') == 'sample_point' for view in views))
         features.append(dict(type='Feature', properties=properties,
@@ -93,7 +107,7 @@ def build_benchmark_bundle(service, station_id, split='validation'):
                 bundle.writestr(path, content)
                 manifest['images'].append({key: image.get(key) for key in
                     ('image_id', 'point_id', 'azimuth_heading', 'panorama_id')} |
-                    {'path': path, 'sha256': image['stored_sha256']})
+                    observation(image) | {'path': path, 'sha256': image['stored_sha256']})
             raw_manifest = json.dumps(manifest, ensure_ascii=False, sort_keys=True).encode('utf-8')
             cohort_id = digest(raw_manifest)
             bundle.writestr('validation-manifest.json', raw_manifest)
@@ -146,6 +160,16 @@ def validated_cells(submission, manifest, frozen):
     return cells
 
 
+def matches_frozen_view(image, present):
+    if not present or image['sha256'] != present['stored_sha256']:
+        return False
+    for field in ('point_id', 'azimuth_heading', 'panorama_id'):
+        if image[field] != present.get(field):
+            return False
+    # Earlier bundles predate the explicit observation and segment fields.
+    return all(field not in image or image[field] == value for field, value in observation(present).items())
+
+
 def benchmark_report(service, station_id, submission, split='validation'):
     if not isinstance(submission, dict) or submission.get('version') != 1:
         raise ValueError('فایل خروجی امتیازدهی معتبر نیست.')
@@ -158,10 +182,7 @@ def benchmark_report(service, station_id, submission, split='validation'):
     frozen = {image['image_id']: image for image in manifest['images']}
     current = {image['image_id']: image for image in service.images(station_id) if eligible(image, split)}
     for iid, image in frozen.items():
-        present = current.get(iid)
-        if not present or image['sha256'] != present['stored_sha256'] or any(
-            image[field] != present.get(field) for field in ('point_id', 'azimuth_heading', 'panorama_id')
-        ):
+        if not matches_frozen_view(image, current.get(iid)):
             raise ValueError('یکی از تصاویر ثابت تغییر کرده یا از گروه داده خارج شده است. وضعیت آن را در کنترل کیفیت بررسی کنید.')
     cells = validated_cells(submission, manifest, frozen)
     identities, predictions = submission['identities'], submission['predictions']
@@ -187,10 +208,21 @@ def benchmark_report(service, station_id, submission, split='validation'):
     }
 
 
-def common_directions(frozen, common):
+def mixed_segment_points(views):
+    segments = defaultdict(set)
+    for view in views:
+        segments[view['point_id']].add(view.get('reviewed_segment_id') or '')
+    return sorted(pid for pid, choices in segments.items() if len(choices) > 1)
+
+
+def common_directions(frozen, common, excluded):
     by_point = defaultdict(lambda: defaultdict(list))
+    excluded = set(excluded)
     for iid in common:
         view = frozen[iid]
+        # Keep image comparisons, but avoid averaging opposing or partially assigned sidewalks.
+        if view['point_id'] in excluded:
+            continue
         by_point[view['point_id']][round(view['azimuth_heading'], 1) % 360].append(iid)
     return by_point
 
@@ -215,7 +247,8 @@ def pilot_indicator(frozen, cells, key):
     scores = {condition: {iid: score(record, key) for iid, record in cells.get(condition, {}).items()}
               for condition in conditions}
     common = [iid for iid in frozen if all(values.get(iid) is not None for values in scores.values())]
-    by_point = common_directions(frozen, common)
+    excluded = mixed_segment_points(frozen.values())
+    by_point = common_directions(frozen, common, excluded)
     full_four = four_directions(by_point)
     coverage = []
     for (model, level), values in scores.items():
@@ -245,7 +278,7 @@ def pilot_indicator(frozen, cells, key):
                                     gap=abs(left_mean - right_mean), delta=right_mean - left_mean)
         pairs[label] = dict(left=first, right=second, points=points, image=summary,
                             mean_point_gap=mean(point['gap'] for point in points.values()) if points else None)
-    return dict(common_image_ids=common, used_headings={pid: sorted(group) for pid, group in by_point.items()},
+    return dict(common_image_ids=common, mixed_segment_points=excluded, used_headings={pid: sorted(group) for pid, group in by_point.items()},
                 coverage=coverage, cardinal_points=sorted(full_four), pairs=pairs)
 
 
@@ -257,7 +290,8 @@ def compare_indicator(frozen, models, cells, human, key):
     scores = {condition: {iid: score(record, key) for iid, record in cells.get(condition, {}).items()}
               for condition in conditions}
     common = [iid for iid in frozen if iid in reference and all(scores[c].get(iid) is not None for c in conditions)]
-    by_point = common_directions(frozen, common)
+    excluded = mixed_segment_points(frozen.values())
+    by_point = common_directions(frozen, common, excluded)
     points = {point: directions for point, directions in by_point.items() if len(directions) >= 2}
     cardinal = (0, 90, 180, 270)
     full_four = four_directions(points)
@@ -284,7 +318,8 @@ def compare_indicator(frozen, models, cells, human, key):
                     point=metrics(point_reference, point_scores), point_scores=dict(zip(points, point_scores)),
                     four_views=metrics(four_reference, four_scores), omit_heading=omission)
 
-    return dict(common_image_ids=common, reference_images=len(reference), human_median_scores=reference,
+    return dict(prompt_effects=prompt_effects(frozen, scores, reference, models), mixed_segment_points=excluded,
+        common_image_ids=common, reference_images=len(reference), human_median_scores=reference,
         human_point_scores=dict(zip(points, point_reference)),
         ordinal_alpha=calculate_ordinal_krippendorff_alpha(list(zip(*ratings.values()))),
         images_eligible=len(frozen), points_with_one_view=sum(len(directions) == 1 for directions in by_point.values()),

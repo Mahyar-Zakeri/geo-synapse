@@ -52,7 +52,8 @@ const labels = {
 };
 
 const sourceNames = {
-  GOOGLE_STREETVIEW: 'نمای خیابان گوگل'
+  GOOGLE_STREETVIEW: 'نمای خیابان گوگل',
+  FIELD_PHOTO: 'عکس میدانی'
 };
 
 const promptNames = {BASE: 'ساده', GUIDED: 'متوسط', EXPERT: 'پیشرفته'};
@@ -478,7 +479,7 @@ async function previewPoint(latitude, longitude, pointId = null, streetName = nu
     } catch (error) {
       if (!active()) return notice(error.message,true);
       feedback.textContent = error.message;
-      retry.hidden = false;
+      retry.hidden = submit.hidden;
       if (existing) await loadStation();
     } finally {
       saving = false;
@@ -491,6 +492,14 @@ async function previewPoint(latitude, longitude, pointId = null, streetName = nu
   submit.onclick = () => save(false);
   retry.onclick = load;
   dialog.showModal();
+  if (!existing && $('#field-mode').checked) {
+    guide.textContent = 'برای برداشت میدانی، مکان را ثبت و سپس عکس را از پروندهٔ نقطه وارد کنید.';
+    submit.hidden = true;
+    retry.hidden = true;
+    onlyPoint.textContent = pointId ? 'ثبت جابه‌جایی' : 'ثبت نقطه';
+    return;
+  }
+  submit.hidden = false;
   await load();
 }
 
@@ -979,6 +988,7 @@ function selectPoint(id) {
     <button type="button" id="open-directed" class="primary sidewalk-action" ${viewCount === 3 ? 'disabled' : ''}>
       ${viewCount === 3 ? '✓ هر سه نما ثبت شده‌اند' : viewCount ? 'تکمیل نماهای پیاده‌رو' : 'انتخاب جهت پیاده‌رو'}
     </button>
+    <button type="button" id="field-photo" class="secondary">افزودن عکس میدانی</button>
     ${capture?.error ? `<p class="form-error" role="alert">${esc(capture.message)}</p>` : ''}`;
 
   $('#point-inspector').innerHTML = `
@@ -1102,6 +1112,19 @@ function renderImages() {
   }).join('') || '<div class="empty-state"><h2>هنوز تصویری تأیید نشده است.</h2><p>در گردآوری، یک نقطه و تصویر آن را باز کنید و بازبینی را ثبت کنید.</p><button class="secondary" data-tab="collection">رفتن به گردآوری</button></div>';
 }
 
+$('#field-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  submitDialog(form, async () => {
+    const body = new FormData(form);
+    body.set('station_id', form.dataset.station);
+    body.set('point_id', form.dataset.point);
+    body.set('source', 'FIELD_PHOTO');
+    const result = await api('/api/images/upload', {method:'POST', body});
+    notice(result.duplicate ? 'این عکس قبلاً ثبت شده است.' : 'عکس میدانی در انتظار بازبینی است.');
+  });
+});
+
 async function openReview(imageId, readOnly = false) {
   if (!imageId) return;
   state.reviewId = imageId;
@@ -1119,8 +1142,11 @@ async function openReview(imageId, readOnly = false) {
     const review = image.review || {};
     form.elements.status.value = image.review_status === 'REJECTED' ? 'REJECTED' : 'ACCEPTED';
     form.elements.rejection_reason.value = review.rejection_reason || '';
+    form.elements.observation.value = review.sidewalk_absent ? 'absent' : review.sidewalk_visible ? 'visible' : '';
+    form.elements.reviewed_segment_id.value = review.reviewed_segment_id || '';
+    form.elements.dataset_split.value = image.dataset_split || 'pilot';
     updateReviewFields();
-    for (const key of ['sidewalk_visible', 'location_verified', 'privacy_checked', 'rights_confirmed']) {
+    for (const key of ['location_verified', 'privacy_checked', 'rights_confirmed']) {
       form.elements[key].checked = review[key] === true;
     }
     form.elements.notes.value = review.notes || '';
@@ -1167,6 +1193,8 @@ async function openReview(imageId, readOnly = false) {
       </div>
       <div class="review-provenance">
         <span>${esc(sourceNames[image.source] || image.source)} · ${esc(image.attribution)}</span>
+        ${image.review?.sidewalk_absent ? '<span>نبود پیاده‌رو ثبت شده است</span>' : ''}
+        ${image.review?.reviewed_segment_id ? '<bdi>' + esc(image.review.reviewed_segment_id) + '</bdi>' : ''}
         <span>${esc(image.license_note)}</span>
         ${image.directed_capture ? '<strong>نمای جهت‌دار · '+viewRoles[image.directed_capture.role]+' · '+
           (['preview_heading','reference_heading'].includes(image.directed_capture.plan.method) ? 'جهت عکس مرجع' : image.camera_location_source === 'manual_map' ? 'مکان تخمینی دوربین از نقشه' : 'موقعیت دوربین از گوگل')+'</strong>' : ''}
@@ -1557,6 +1585,13 @@ function renderBenchmark() {
     const alpha = metricValue(coverage.ordinal_alpha);
     return `${name} · ${fa(coverage.reference_images)} تصویر با مرجع قابل قضاوت · ${fa(coverage.common_image_ids.length)} تصویر مشترک · ${fa(coverage.points_with_one_view)} نقطه با فقط یک نمای مشترک · آلفا ${alpha}`;
   }).join(' | ');
+  $('#prompt-rows').innerHTML = groups.flatMap(([group, indicators]) =>
+    Object.entries(indicators[indicator].prompt_effects).map(([model, effect]) => {
+      const interval = effect.ci95 ? effect.ci95.map(gisNumber).join(' … ') : '—';
+      return `<tr><td>${group === 'URBAN_EXPERT' ? 'کارشناسان' : 'شهروندان'}</td>
+        <td><bdi>${esc(model)}</bdi></td><td>${fa(effect.image_count)}</td><td>${fa(effect.cluster_count)}</td>
+        <td dir="ltr">${gisNumber(effect.delta_mae)}</td><td dir="ltr">${interval}</td></tr>`;
+    })).join('');
   $('#benchmark-metrics').innerHTML = groups.flatMap(([group, indicators]) => {
     const stats = indicators[indicator];
     return stats.conditions.map(condition => {
@@ -1739,7 +1774,7 @@ function renderPilotMap() {
   $('#gis-legend').innerHTML = legend.map((name, index) => `<span><i style="background:${colors[index]}"></i>${name}</span>`).join('');
   if (pair) {
     columns.push('جهت‌های مشترک', conditionLabel(pair.left), conditionLabel(pair.right), 'اختلاف مطلق');
-    $('#gis-summary').textContent = `${fa(stats.common_image_ids.length)} عکس دارای امتیاز در هر شش حالت · ${fa(Object.keys(pair.points).length)} نقطه با دست‌کم دو جهت مشترک`;
+    $('#gis-summary').textContent = `${fa(stats.common_image_ids.length)} عکس دارای امتیاز در هر شش حالت · ${fa(Object.keys(pair.points).length)} نقطه با دست‌کم دو جهت مشترک · ${fa(stats.mixed_segment_points.length)} نقطه با انتساب متفاوت یا ناقص به قطعه، کنارگذاشته‌شده از میانگین نقطه‌ای`;
     $('#gis-note').textContent = 'ابتدا عکس‌های هم‌جهت میانگین‌گیری می‌شوند. هر جهت مشترک وزن برابر دارد. رنگ، اختلاف مطلق دو میانگین نقطه را نشان می‌دهد. خط تیره یعنی داده یا تنوع امتیاز برای محاسبه کافی نیست.';
     $('#gis-pairs').innerHTML = Object.entries(stats.pairs).map(([key, row]) => `<tr><td>${pairLabel(key)}</td>
       <td>${fa(row.image.sample_count)}</td><td>${[row.image.higher, row.image.equal, row.image.lower].map(fa).join(' / ')}</td>
@@ -1755,8 +1790,8 @@ function renderPilotMap() {
     }
     $('#gis-sensitivity').textContent = `میانگین تغییر مطلق امتیاز پس از حذف یک جهت، روی ${fa(stats.cardinal_points.length)} نقطه با چهار جهت اصلی مشترک محاسبه شده است.`;
   } else {
-    const count = key => fa(points.reduce((sum, point) => sum + point[key], 0));
-    $('#gis-summary').textContent = `${fa(points.filter(point => point.sidewalk_views === 3).length)} نقطه با سه نمای پیاده‌رو · ${count('unknown_dates')} عکس با تاریخ نامعلوم · ${count('sample_location_only')} عکس با مختصات تقریبی دوربین`;
+    const count = key => fa(points.reduce((sum, point) => sum + (point[key] || 0), 0));
+    $('#gis-summary').textContent = `${fa(points.filter(point => point.sidewalk_views === 3).length)} نقطه با سه نمای پیاده‌رو · ${count('unknown_dates')} عکس با تاریخ نامعلوم · ${count('sample_location_only')} عکس با مختصات تقریبی دوربین · ${count('field_photos')} عکس میدانی · ${count('observed_absences')} نمای بدون پیاده‌رو · ${count('assigned_views')} نمای منتسب به قطعه`;
     $('#gis-note').textContent = 'نقطه‌های دارای دو یا سه جهت هم وارد مقایسه می‌شوند. تک‌نما امتیاز عکس می‌گیرد. امتیاز نقطه برای هر شاخص به دست‌کم دو جهت قابل قضاوت در هر شش حالت نیاز دارد.';
   }
   if (!gis.map && typeof L !== 'undefined') {
@@ -1921,6 +1956,21 @@ document.addEventListener('click', async (event) => {
     const name = addPointAtTransitBtn.dataset.name;
     state.map.closePopup();
     await previewPoint(lat, lon, null, `پیرامون ${name}`);
+    return;
+  }
+
+  if (event.target.closest('#field-photo')) {
+    const point = state.points.find(p => p.point_id === state.selected);
+    if (!point) return;
+    const form = $('#field-form');
+    form.reset();
+    form.dataset.station = state.stationId;
+    form.dataset.point = point.point_id;
+    form.elements.image_latitude.value = point.latitude;
+    form.elements.image_longitude.value = point.longitude;
+    form.querySelector('.form-error').textContent = '';
+    $('#field-point').textContent = point.point_id;
+    $('#field-dialog').showModal();
     return;
   }
 
@@ -2244,8 +2294,12 @@ function updateReviewFields() {
   for (const box of form.querySelectorAll('.checklist input')) box.required = status === 'ACCEPTED';
   $('#reject-reason').hidden = status !== 'REJECTED';
   form.querySelector('.checklist').hidden = status !== 'ACCEPTED';
+  $('#study-fields').hidden = status !== 'ACCEPTED';
+  for (const input of form.querySelectorAll('#study-fields input, #study-fields select')) {
+    input.disabled = status !== 'ACCEPTED';
+  }
   $('#review-hint').textContent = {
-    ACCEPTED: 'اگر مسیر عابر دیده می‌شود، کیفیت پایین کف یا وجود مانع هم برای پژوهش مهم است.',
+    ACCEPTED: 'مسیر پنهان یا خارج از کادر را رد کنید یا برای بعد بگذارید. همهٔ نماهای یک نقطه باید در یک گروه بمانند.',
     REJECTED: 'عکس و دلیل رد در گردآوری می‌مانند و عکس از بستهٔ تحلیل کنار گذاشته می‌شود.',
     PENDING_REVIEW: 'تا زمان تأیید، این عکس وارد بستهٔ تحلیل نمی‌شود.'
   }[status];
@@ -2258,7 +2312,10 @@ $('#review-form')?.addEventListener('submit', e => {
   e.preventDefault();
   submitDialog(e.target, async () => {
     const data = Object.fromEntries(new FormData(e.target));
-    ['sidewalk_visible','location_verified','privacy_checked','rights_confirmed'].forEach(k => data[k] = e.target.elements[k].checked);
+    data.sidewalk_visible = data.observation === 'visible';
+    data.sidewalk_absent = data.observation === 'absent';
+    delete data.observation;
+    ['location_verified','privacy_checked','rights_confirmed'].forEach(k => data[k] = e.target.elements[k].checked);
     await post(`/api/images/${encodeURIComponent(state.reviewId)}/review`, data);
     notice('بازبینی تصویر ثبت شد.');
   });

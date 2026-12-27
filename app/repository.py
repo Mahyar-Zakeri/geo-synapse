@@ -93,6 +93,8 @@ class Repository:
                     (record['station_id'], record['point_id'], record['image_id']))
                 for sibling in siblings:
                     view = json.loads(sibling['payload'])
+                    if view['review_status'] == 'ACCEPTED' and view['source'] != record['source']:
+                        raise ValueError('عکس میدانی و نمای سرویس را در دو نقطهٔ مستقل بررسی کنید.')
                     if view['review_status'] == 'ACCEPTED' and view['dataset_split'] != record['dataset_split']:
                         raise ValueError('گروه این عکس باید با سایر عکس‌های تأییدشدهٔ نقطه یکی باشد. فهرست را تازه کنید.')
                 for cohort in db.execute('SELECT payload FROM validation_cohorts WHERE station_id=?', (record['station_id'],)):

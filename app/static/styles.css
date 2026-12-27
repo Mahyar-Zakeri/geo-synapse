@@ -2595,3 +2595,12 @@ button.confirm-remove:hover {background:#991b1b;}
   #review-dialog {padding:14px;}
   .map-heading-tools .map-tool-btn {padding:6px 8px; font-size:11px;}
 }
+
+.field-option { margin:0 22px 12px; }
+#field-photo { width:100%; margin-top:8px; }
+#view-observation { border:1px solid var(--line); border-radius:8px; margin:0 0 14px; padding:8px 12px 0; }
+#view-observation input { accent-color:var(--teal); }
+#local-scoring, #prompt-effects { margin:12px 0; padding:12px; border:1px solid var(--line); border-radius:8px; }
+#local-scoring summary, #prompt-effects summary { cursor:pointer; font-weight:600; }
+#local-scoring p, #prompt-effects p { margin:8px 0; }
+#local-scoring code { display:block; text-align:left; overflow-wrap:anywhere; }

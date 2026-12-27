@@ -10,9 +10,9 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from starlette.background import BackgroundTask
 from PIL import Image, UnidentifiedImageError
-from app.models.collection import CollectionRequest, CoverageReview, GoogleCaptureRequest, GooglePointPreview, ImageReview, RemoteImageRequest, Source
+from app.models.collection import CollectionRequest, CoverageReview, GoogleCaptureRequest, GooglePointPreview, ImageReview, RemoteImageRequest, UploadSource
 from app.models.evaluation import EvaluationRecord, MODEL_EVALUATOR_TYPES, PROMPT_LEVELS
-from app.services.remote_imagery_service import ProviderError, SOURCES, download_bytes, validate_source_url
+from app.services.remote_imagery_service import IMAGE_SOURCES, ProviderError, SOURCES, download_bytes, validate_source_url
 from app.services.google_streetview_service import capture_google_cardinal_directions, capture_google_streetview
 from app.models.collection import DirectedCaptureRequest, SidewalkSelection
 from app.services.directed_service import directed_plan, preview_key, sidewalk_views
@@ -22,7 +22,9 @@ from app.services.pilot_service import pilot_report
 from app.services.point_text_service import PointTextBundleRequest, build_point_text_bundle
 from app.services.sampling_service import haversine_distance
 from app.services.stats_service import validation_report
-from app.services.benchmark_service import benchmark_report, build_benchmark_bundle, pilot_coverage
+from app.services.benchmark_service import (
+    benchmark_report, build_benchmark_bundle, eligible, matches_frozen_view, mixed_segment_points, pilot_coverage,
+)
 from app.services.spatial_service import aggregate_segment_scores, calculate_station_weighted_score, calculate_global_morans_i, calculate_getis_ord_gi
 from app.prompts.rubrics import INDICES_METADATA
 from app.repository import now
@@ -100,9 +102,9 @@ def export(station_id: str, request: Request, format: str = 'geojson'):
     if format == 'csv':
         output = io.StringIO(newline='')
         writer = csv.writer(output)
-        writer.writerow(['station_id','point_id','segment_id','latitude','longitude','geometry_status','recommended_headings','status','accepted_images','missing_headings',*SOURCES])
+        writer.writerow(['station_id','point_id','segment_id','latitude','longitude','geometry_status','recommended_headings','status','accepted_images','missing_headings','field_photos','observed_absences',*SOURCES])
         for p in pts:
-            writer.writerow([station_id,p['point_id'],p['segment_id'],p['latitude'],p['longitude'],p['geometry_status'],json.dumps(p['recommended_headings']),p['status'],p['accepted_images_count'],json.dumps(p['missing_headings']),*[p['sources'][s]['status'] for s in SOURCES]])
+            writer.writerow([station_id,p['point_id'],p['segment_id'],p['latitude'],p['longitude'],p['geometry_status'],json.dumps(p['recommended_headings']),p['status'],p['accepted_images_count'],json.dumps(p['missing_headings']),p['field_photos'],p['observed_absences'],*[p['sources'][s]['status'] for s in SOURCES]])
         return Response('\ufeff'+output.getvalue(),media_type='text/csv; charset=utf-8',headers={'Content-Disposition':'attachment; filename=coverage.csv'})
     if format != 'geojson':
         raise HTTPException(422, 'قالب خروجی باید csv یا geojson باشد.')
@@ -157,21 +159,21 @@ def survey_images(station_id: str, request: Request, cohort_id: Optional[str] = 
     service = services(request)
     active_station(service, station_id)
     fields = ('image_id', 'point_id', 'azimuth_heading', 'file_url')
-    frozen = None
+    images = [image for image in service.images(station_id) if eligible(image, 'validation')]
     if cohort_id is not None:
         manifest = service.repo.validation_cohort(station_id, cohort_id)
         if manifest.get('dataset_split') == 'pilot':
             raise ValueError('مجموعهٔ پایلوت برای فرم اعتبارسنجی قابل استفاده نیست.')
-        frozen = {image['image_id']: image['sha256'] for image in manifest['images']}
-    return {'images': [{key: image[key] for key in fields}
-        for image in service.images(station_id)
-        if image['review_status'] == 'ACCEPTED' and image['dataset_split'] == 'validation'
-        and (frozen is None or frozen.get(image['image_id']) == image.get('stored_sha256'))]}
+        current = {image['image_id']: image for image in images}
+        if not all(matches_frozen_view(view, current.get(view['image_id'])) for view in manifest['images']):
+            raise ValueError('مجموعهٔ ارزیابی تغییر کرده است. پیوند فرم را با پژوهشگر بررسی کنید.')
+        images = [current[view['image_id']] for view in manifest['images']]
+    return {'images': [{key: image[key] for key in fields} for image in images]}
 
 
 @router.post('/images/upload')
 async def upload(request: Request, file: UploadFile = File(...), station_id: str = Form(...), point_id: str = Form(...),
-    source: Source = Form(...), azimuth_heading: float = Form(...), source_url: str = Form(''),
+    source: UploadSource = Form(...), azimuth_heading: float = Form(...), source_url: str = Form(''),
     image_latitude: float = Form(...), image_longitude: float = Form(...), captured_at: str = Form(''),
     attribution: str = Form(...), license_note: str = Form(...)):
     service = services(request)
@@ -237,8 +239,8 @@ def evaluate_image(image_id: str, request: Request, run):
     if not image:
         raise HTTPException(404, 'تصویر پیدا نشد.')
     active_station(service, image['station_id'])
-    if image['source'] not in SOURCES:
-        raise HTTPException(422, 'ارزیابی برای تصاویر نمای خیابان گوگل انجام می‌شود.')
+    if image['source'] not in IMAGE_SOURCES:
+        raise HTTPException(422, 'منبع تصویر برای ارزیابی پشتیبانی نمی‌شود.')
     try:
         return {'evaluations': run(image, service.repo, service.settings)}
     except ProviderError as error:
@@ -254,7 +256,7 @@ def evaluate_image(image_id: str, request: Request, run):
 def submit(record: EvaluationRecord, request: Request):
     service = services(request)
     image = service.repo.image(record.image_id)
-    if not image or image['source'] not in SOURCES or image['review_status'] != 'ACCEPTED' or image['dataset_split'] != 'validation':
+    if not image or image['source'] not in IMAGE_SOURCES or not eligible(image, 'validation'):
         raise HTTPException(422,'فقط تصاویر پذیرفته‌شده در مجموعه اعتبارسنجی قابل ارزیابی انسانی‌اند.')
     active_station(service, image['station_id'])
     existing = [e for e in service.repo.evaluations(image['station_id']) if e['image_id'] == record.image_id and e['evaluator_type'] in ('CITIZEN','URBAN_EXPERT')]
@@ -346,15 +348,20 @@ def spatial(station_id: str, request: Request, experiment_id: Optional[str] = No
     ready = bool(chosen and experiment_id and corridors and len(set.intersection(*overall_matches)) >= 5)
     by_segment, point_scores = {}, {}
     if ready:
+        mixed = set(mixed_segment_points([
+            dict(point_id=i['point_id'], reviewed_segment_id=i.get('review', {}).get('reviewed_segment_id'))
+            for i in images if i['dataset_split'] != 'pilot'
+        ]))
         corridor_ids = {segment['segment_id'] for segment in corridors}
         for image in images:
-            if image['dataset_split'] == 'pilot' or image['segment_id'] not in corridor_ids:
+            segment_id = image.get('review', {}).get('reviewed_segment_id') or image['segment_id']
+            if image['dataset_split'] == 'pilot' or segment_id not in corridor_ids:
                 continue
             matches = [e for e in evaluations if e['image_id'] == image['image_id'] and e.get('experiment_id') == experiment_id and e['evaluator_type'] == 'MLLM_'+chosen]
             if matches:
                 latest = matches[-1]
-                by_segment.setdefault(image['segment_id'],[]).append(latest)
-                if latest.get('overall_quality') is not None:
+                by_segment.setdefault(segment_id,[]).append(latest)
+                if image['point_id'] not in mixed and latest.get('overall_quality') is not None:
                     point_scores.setdefault(image['point_id'],[]).append(latest['overall_quality'])
     segments = aggregate_segment_scores(by_segment, corridors)
     sampled = [p for p in service.registry.base_points(station_id) if p['point_id'] in point_scores]

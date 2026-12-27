@@ -2,6 +2,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 Source = Literal['GOOGLE_STREETVIEW']
+UploadSource = Literal['GOOGLE_STREETVIEW', 'FIELD_PHOTO']
 
 
 class CoverageReview(BaseModel):
@@ -51,6 +52,8 @@ class SidewalkSelection(BaseModel):
 class ImageReview(BaseModel):
     status: Literal['ACCEPTED', 'REJECTED', 'PENDING_REVIEW']
     sidewalk_visible: bool = False
+    sidewalk_absent: bool = False
+    reviewed_segment_id: str = Field(default='', max_length=100, pattern=r'^[A-Za-z0-9_-]*$')
     location_verified: bool = False
     privacy_checked: bool = False
     rights_confirmed: bool = False

@@ -207,6 +207,10 @@ class ResearchTests(unittest.TestCase):
         stats = response.json()['groups']['URBAN_EXPERT']['overall_quality']
         self.assertEqual([row['image']['sample_count'] for row in stats['conditions']], [3] * 6)
         self.assertEqual(stats['cardinal_points'], [])
+        effect = stats['prompt_effects'][MODELS[0]]
+        self.assertEqual((effect['image_count'], effect['cluster_count']), (4, 1))
+        self.assertEqual(effect['delta_mae'], -.5)
+        self.assertIsNone(effect['ci95'])
         self.assertEqual(stats['conditions'][4]['judgeable'], 3)
 
     def test_point_bundle_and_runner_keep_views_together_and_resume(self):
@@ -327,6 +331,95 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(self.upload(source='NESHAN_STREETVIEW').status_code,422)
         self.assertEqual(self.upload(source='TEHRAN_MUNICIPALITY').status_code,422)
         self.assertEqual(self.upload(point_id='made-up').status_code,404)
+
+    def test_field_photo_preserves_observed_absence_without_provider_or_label_leakage(self):
+        prefix = f'/api/stations/{self.sid}'
+        fields = dict(source='FIELD_PHOTO', source_url='', captured_at='2025-07')
+        image = self.upload(**fields).json()['image']
+        iid = image['image_id']
+        self.assertEqual(image['camera_location_source'], 'field_record')
+        self.assertEqual(self.service.repo.checks(self.sid), [])
+        self.assertEqual(self.client.post(prefix+'/pilot-bundle').status_code, 422)
+        review = dict(status='ACCEPTED', sidewalk_absent=True, reviewed_segment_id='S-01',
+                      privacy_checked=True, rights_confirmed=True, location_verified=True)
+        url = f'/api/images/{iid}/review'
+        for update in (dict(sidewalk_visible=True), dict(sidewalk_absent=False), dict(privacy_checked=False),
+                       dict(rights_confirmed=False), dict(location_verified=False), dict(reviewed_segment_id='../x')):
+            with self.subTest(update=update):
+                self.assertEqual(self.client.post(url, json=review | update).status_code, 422)
+        self.client.post(url, json=review).raise_for_status()
+        point, = [p for p in self.service.points(self.sid) if p['point_id'] == self.point['point_id']]
+        self.assertEqual((point['field_photos'], point['observed_absences']), (1, 1))
+        self.assertEqual(point['sources']['GOOGLE_STREETVIEW']['status'], 'UNCHECKED')
+        self.assertIn('observed_absences', self.client.get(prefix+'/export?format=csv').text)
+        bundle = self.client.post(prefix+'/pilot-bundle')
+        with ZipFile(io.BytesIO(bundle.content)) as archive:
+            manifest = json.loads(archive.read('validation-manifest.json'))
+        view, = manifest['images']
+        self.assertEqual((view['source'], view['captured_at'], view['reviewed_segment_id']),
+                         ('FIELD_PHOTO', '2025-07', 'S-01'))
+        self.assertTrue(view['sidewalk_absent'])
+        self.assertNotIn('license_note', view)
+        self.assertNotIn('notes', view)
+        self.assertEqual(self.client.get(prefix+'/survey-images').json()['images'], [])
+        # New image metadata affects the fixed cohort, never the rater's answer.
+        self.client.post(url, json=review | dict(reviewed_segment_id='S-02')).raise_for_status()
+        payload = dict(version=1, cohort_id=bundle.headers['X-Cohort-Id'],
+                       identities={m: dict(digest=m, runtime='test') for m in MODELS},
+                       predictions={m: {} for m in MODELS})
+        self.assertEqual(self.client.post(prefix+'/pilot-comparison', json=payload).status_code, 422)
+        self.assertNotEqual(bundle.headers['X-Cohort-Id'],
+                            self.client.post(prefix+'/pilot-bundle').headers['X-Cohort-Id'])
+        self.client.post(url, json=dict(status='REJECTED', sidewalk_absent=True)).raise_for_status()
+        self.assertFalse(self.service.repo.image(iid)['review']['sidewalk_absent'])
+
+    def test_field_source_and_remote_coverage_are_independent(self):
+        self.assertEqual(self.upload(source='FIELD_PHOTO').status_code, 422)
+        self.assertEqual(self.upload(source='FIELD_PHOTO', source_url='', license_note=' ').status_code, 422)
+        photo = self.upload(source='FIELD_PHOTO', source_url='').json()['image']
+        self.accept(photo['image_id']).raise_for_status()
+        remote = self.upload(test_image('green'), azimuth_heading=270).json()['image']
+        self.assertEqual(self.accept(remote['image_id']).status_code, 422)
+        prefix = f'/api/stations/{self.sid}'
+        survey, = self.client.get(prefix+'/survey-images').json()['images']
+        self.assertEqual(set(survey), {'image_id', 'point_id', 'azimuth_heading', 'file_url'})
+        row = dict(ratings(4), image_id=photo['image_id'], evaluator_type='CITIZEN',
+                   evaluator_id='rater_01', consent=True)
+        self.client.post('/api/evaluations/submit', json=row).raise_for_status()
+        self.assertEqual(self.accept(photo['image_id'], 'pilot').status_code, 422)
+
+    def test_frozen_human_form_rejects_stale_review_metadata(self):
+        iid = self.upload().json()['image']['image_id']
+        self.accept(iid).raise_for_status()
+        prefix = f'/api/stations/{self.sid}'
+        bundle = self.client.post(prefix+'/validation-bundle')
+        url = prefix+'/survey-images?cohort_id='+bundle.headers['X-Cohort-Id']
+        self.assertEqual(len(self.client.get(url).json()['images']), 1)
+        review = dict(status='ACCEPTED', sidewalk_absent=True, privacy_checked=True,
+                      location_verified=True, rights_confirmed=True)
+        self.client.post(f'/api/images/{iid}/review', json=review).raise_for_status()
+        self.assertEqual(self.client.get(url).status_code, 422)
+
+    def test_conflicting_segments_keep_per_image_scores_out_of_point_means(self):
+        prefix = f'/api/stations/{self.sid}'
+        views = []
+        for color, angle, segment in [('green', 90, 'west'), ('navy', 270, 'east')]:
+            iid = self.upload(test_image(color), azimuth_heading=angle).json()['image']['image_id']
+            review = dict(status='ACCEPTED', sidewalk_visible=True, reviewed_segment_id=segment,
+                          location_verified=True, privacy_checked=True, rights_confirmed=True)
+            self.client.post(f'/api/images/{iid}/review', json=review).raise_for_status()
+            views.append(iid)
+        bundle = self.client.post(prefix+'/pilot-bundle')
+        payload = dict(version=1, cohort_id=bundle.headers['X-Cohort-Id'],
+                       identities={m: dict(digest=m, runtime='test') for m in MODELS},
+                       predictions={m: {i: {k: ratings(3) for k in PROMPT_LEVELS} for i in views} for m in MODELS})
+        report = self.client.post(prefix+'/pilot-comparison', json=payload).json()
+        stats = report['indicators']['overall_quality']
+        self.assertEqual(stats['common_image_ids'], views)
+        self.assertEqual(stats['pairs']['BASE']['points'], {})
+        self.assertEqual(stats['mixed_segment_points'], [self.point['point_id']])
+        body = {'points': {self.point['point_id']: ''}}
+        self.assertEqual(self.client.post(prefix+'/point-text-bundle', json=body).status_code, 422)
 
     def test_bad_content_and_bad_coordinates_rejected(self):
         for content in (b'<html>not an image</html>',test_image(width=40)):

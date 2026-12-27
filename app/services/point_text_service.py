@@ -99,6 +99,9 @@ def build_point_text_bundle(service, station, selection, capture_mode='original'
                 entry['target_sidewalk'] = selection[point_id].strip()
                 entry['views'] = []
                 images = grouped[point_id]
+                segments = {i['review'].get('reviewed_segment_id', '') for i in images}
+                if len(segments) > 1:
+                    raise ValueError(f'شناسهٔ قطعه در نماهای {point_id} متفاوت یا ناقص است. برای توصیف مشترک فقط یک قطعه را انتخاب کنید.')
                 if capture_mode == 'directed':
                     if any(i['directed_capture']['plan'] != images[0]['directed_capture']['plan'] for i in images):
                         raise ValueError(f'برای {point_id} چند هدف تأیید شده است. فقط نماهای یک هدف را نگه دارید.')

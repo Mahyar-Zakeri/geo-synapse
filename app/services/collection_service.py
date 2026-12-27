@@ -13,7 +13,7 @@ from app.repository import now
 from app.services.directed_service import sidewalk_views
 from app.services.sampling_service import haversine_distance
 from app.services.remote_imagery_service import (
-    SOURCES, generate_remote_view_links, google_metadata, google_image, validate_source_url, ProviderError,
+    IMAGE_SOURCES, SOURCES, generate_remote_view_links, google_metadata, google_image, validate_source_url, ProviderError,
 )
 
 
@@ -32,7 +32,7 @@ class CollectionService:
         return self.registry.station(station_id)
 
     def images(self, station_id=None):
-        return [image for image in self.repo.images(station_id) if image['source'] in SOURCES]
+        return [image for image in self.repo.images(station_id) if image['source'] in IMAGE_SOURCES]
 
     def other_google_panorama_point(self, station_id, panorama_id, point_id=None):
         if not panorama_id:
@@ -77,14 +77,16 @@ class CollectionService:
                 status = 'COMPLETE' if not missing_headings else 'PARTIAL'
             elif pending:
                 status = 'PENDING_REVIEW'
-            elif all(s['status'] == 'NO_COVERAGE' for s in sources.values()):
+            elif not own and all(s['status'] == 'NO_COVERAGE' for s in sources.values()):
                 status = 'NO_IMAGERY'
             else:
                 status = 'NEEDS_COLLECTION'
             result.append(dict(point, recommended_headings=planned, sources=sources, status=status, images_collected_count=len(own),
                 accepted_directions_count=len(accepted_headings), pending_review_count=pending,
                 rejected_images_count=sum(i['review_status'] == 'REJECTED' for i in own),
-                accepted_images_count=len(accepted), missing_headings=missing_headings,
+                accepted_images_count=len(accepted),
+                field_photos=sum(i['source'] == 'FIELD_PHOTO' for i in own),
+                observed_absences=sum(i.get('review', {}).get('sidewalk_absent', False) for i in accepted), missing_headings=missing_headings,
                 remote_links=generate_remote_view_links(point['latitude'], point['longitude'], point['recommended_headings'][0])))
         return result
 
@@ -107,7 +109,12 @@ class CollectionService:
                  directed_capture=None):
         if self.registry.archived(point['station_id']):
             raise ValueError('این جانمایی آرشیوی است. تصویر را در ایستگاه مطالعهٔ فعال ثبت کنید.')
-        validate_source_url(source, source_url)
+        if source == 'FIELD_PHOTO':
+            if source_url or panorama_id or directed_capture:
+                raise ValueError('برای عکس میدانی نشانی سرویس یا شناسهٔ پانوراما ثبت نکنید.')
+            camera_location_source = 'field_record'
+        else:
+            validate_source_url(source, source_url)
         if not attribution.strip() or not license_note.strip():
             raise ValueError('نام صاحب تصویر و توضیح اجازه استفاده لازم است.')
         if not math.isfinite(heading) or not 0 <= heading < 360:
@@ -190,8 +197,16 @@ class CollectionService:
         image = self.repo.image(image_id)
         if not image:
             raise KeyError(image_id)
-        if review.status == 'ACCEPTED' and not all((review.sidewalk_visible, review.location_verified, review.privacy_checked, review.rights_confirmed)):
-            raise ValueError('برای پذیرش، نمای پیاده‌رو، موقعیت، حریم خصوصی و اجازه استفاده را تأیید کنید.')
+        if review.status == 'ACCEPTED':
+            if review.sidewalk_visible == review.sidewalk_absent:
+                raise ValueError('وجود مسیر یا نبود آن در محل کاملاً قابل مشاهده را مشخص کنید.')
+            if not all((review.location_verified, review.privacy_checked, review.rights_confirmed)):
+                raise ValueError('برای پذیرش، موقعیت، حریم خصوصی و اجازهٔ استفاده را تأیید کنید.')
+            if 'reviewed_segment_id' not in review.model_fields_set:
+                review.reviewed_segment_id = image.get('review', {}).get('reviewed_segment_id', '')
+        else:
+            review.sidewalk_visible = review.sidewalk_absent = False
+            review.reviewed_segment_id = ''
         if review.status != 'REJECTED':
             review.rejection_reason = ''
         if 'dataset_split' not in review.model_fields_set:

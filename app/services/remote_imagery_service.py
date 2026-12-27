@@ -13,6 +13,10 @@ SOURCES = {
 }
 
 
+# A field photograph has no remote coverage provider or download endpoint.
+IMAGE_SOURCES = frozenset(SOURCES) | {'FIELD_PHOTO'}
+
+
 class ProviderError(Exception):
     pass
 

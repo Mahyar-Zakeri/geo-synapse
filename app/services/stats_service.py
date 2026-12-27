@@ -20,7 +20,10 @@ def calculate_quadratic_weighted_kappa(y_true, y_pred):
     if len(pairs) < 2:
         return None
     observed = sum((a-b)**2 for a, b in pairs) / len(pairs)
-    expected = sum((a-b)**2 for a, _ in pairs for _, b in pairs) / len(pairs)**2
+    # Weight the distinct ordinal categories rather than enumerating every image pair.
+    left = Counter(a for a, _ in pairs)
+    right = Counter(b for _, b in pairs)
+    expected = sum((a-b)**2 * na * nb for a, na in left.items() for b, nb in right.items()) / len(pairs)**2
     return 1 - observed / expected if expected else None
 
 
