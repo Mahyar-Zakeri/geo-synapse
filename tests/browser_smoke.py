@@ -141,7 +141,12 @@ def main():
                     page.locator('#open-walks-map').click()
                 public = opened.value
                 public.wait_for_selector('svg')
-                assert public.locator('svg').count() == 3
+                assert public.locator('svg .band').count() == 3
+                assert public.locator('.value.r300').is_visible()
+                public.locator('input[value="100"]').check()
+                assert public.locator('.value.r100').is_visible() and public.locator('.value.r300').is_hidden()
+                public.locator('#show').check()
+                assert public.locator('.field circle:visible').count() == 112
                 public.set_viewport_size({'width':360,'height':800})
                 assert public.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
                 public.close()

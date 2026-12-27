@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>تئاتر شهر | نقشهٔ بازدید پیاده</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#162f35;font:16px/1.85 Tahoma,Arial,sans-serif}
+main,header,footer{max-width:1150px;margin:auto;padding:0 25px}header{padding-top:25px}
+nav,footer{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+nav{font-size:13px;border-bottom:1px solid #c6d6d0;padding-bottom:14px}
+.brand{direction:ltr;font:bold 16px Arial;letter-spacing:1px}
+.brand i{display:inline-block;border:4px solid #007a70;border-radius:50%;width:17px;height:17px;vertical-align:middle}
+h1,h2,p{margin:0}h1{font-size:clamp(25px,4vw,39px);margin-top:15px;line-height:1.55}
+header p{color:#38585e;margin:5px 0 18px}h2{font-size:19px}small{display:block;font-size:14px}
+article{background:#fff;border:1px solid #d0dbd6;border-radius:16px;overflow:hidden}
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+section{padding:22px 25px;min-width:0}.map{background:#e3eeea;padding:16px;display:flex;flex-direction:column;justify-content:center}
+svg{display:block;width:100%;direction:ltr;max-height:570px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;justify-content:center}
+.legend span{display:flex;gap:6px;align-items:center}
+.legend i{width:17px;height:4px;display:inline-block;background:#007268}
+.legend span:nth-child(2) i{background:#bd5925}.legend span:nth-child(3) i{background:#b5c9c2}
+.legend span:nth-child(4) i{width:10px;height:10px;background:#335dd9;border-radius:50%}
+polyline{stroke:#007268;stroke-width:3;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.crossing{stroke:#bd5925}.backdrop polyline{stroke:#b5c9c2;stroke-width:2.5}
+.dot circle{fill:#122e3c;stroke:#fff;stroke-width:1.2}.missing circle,.missing b{fill:#b14b26;background:#b14b26}
+.dot text{font:bold 7.3px Tahoma;text-anchor:middle;dominant-baseline:central;fill:white}
+.field circle{fill:#335dd9;stroke:#fff;stroke-width:.8}svg .frame{fill:#496662;font-size:10px}
+.value,.band,.field{display:none}
+main:has(input[value="100"]:checked) .r100,main:has(input[value="200"]:checked) .r200,
+main:has(input[value="300"]:checked) .r300,main:has(#show:checked) .field{display:block}
+@supports not selector(main:has(input)){.r300{display:block}.pick,.show{display:none}}
+.pick{display:flex;gap:4px;margin-top:12px;padding:4px;background:#ebf1ee;border-radius:10px}
+.pick label{flex:1;position:relative;cursor:pointer;text-align:center}
+.pick input{opacity:0;position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.pick span{display:block;border-radius:7px;padding:5px 0;font-size:15px}
+.pick input:focus-visible+span{outline:3px solid #d58126}.pick input:checked+span{background:#12453f;color:white;font-weight:bold}
+.value{margin:8px 0 12px}.value strong{font-size:34px;color:#00665d}.value small{color:#486563}
+.show{display:flex;align-items:center;gap:7px;font-size:14px;cursor:pointer}
+#show{width:18px;height:18px;accent-color:#335dd9}
+table{width:100%;border-collapse:collapse;line-height:1.5;font-size:14px;margin-top:14px}
+td,th{padding:7px 3px;border-bottom:1px solid #e3eae7;text-align:center}
+th:first-child{text-align:right}.missing{color:#9b401c}
+th b{display:inline-block;text-align:center;border-radius:50%;width:20px;height:20px;font-size:12px;line-height:20px;background:#122e3c;color:white}
+.hint{font-size:13px;color:#496365;margin-top:12px}
+aside{display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:22px 0}
+aside p{font-size:15px;color:#38565b;margin-top:6px}
+footer{border-top:1px solid #c6d6d0;font-size:13px;padding-top:14px;padding-bottom:30px}a{color:#006358}
+@media(max-width:800px){.grid,aside{grid-template-columns:1fr}section{padding:17px}main,header,footer{padding-inline:13px}.map{padding:10px}table{font-size:13px}}
+@media print{body{background:white;font-size:11pt}.grid{grid-template-columns:1fr 1fr}section{padding:10px}table{font-size:10pt}td,th{padding:5px 0}article{break-inside:avoid}.pick input:checked+span{color:#112d2e;outline:1px solid}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header>
+<nav><span class="brand"><i></i> GeoSynapse</span><span>تهران · دادهٔ نقشه در ۲۷ دسامبر ۲۰۲۶</span></nav>
+<h1>از ورودی‌های تئاتر شهر تا کجا می‌توان پیاده رفت؟</h1>
+<p>یک فاصله را انتخاب کنید تا مجموع طول مسیرهای متصل به هفت ورودی را ببینید. طول شاخه‌های مشترک فقط یک بار محاسبه می‌شود.</p>
+</header>
+<main>
+<article class="grid">
+<section>
+<h2>فاصله از نزدیک‌ترین ورودی</h2>
+<div class="pick" role="radiogroup" aria-label="فاصله روی شبکه">$options</div>
+<div aria-live="polite">$results</div>
+<label class="show"><input type="checkbox" id="show"> نمایش هر $target_count نقطهٔ پیشنهادی در محدودهٔ ۳۰۰ متری</label>
+<table>
+<thead><tr><th>هر ورودی به‌تنهایی</th><th>۱۰۰ م</th><th>۲۰۰ م</th><th>۳۰۰ م</th></tr></thead>
+<tbody>$gates</tbody>
+</table>
+<p class="hint">طول‌ها برحسب مترند. ردیف‌ها هم‌پوشانی دارند. برای ورودی شمال‌غربی اتصال سطحی روی نقشه مشخص نیست.</p>
+</section>
+<div class="map">
+<svg viewBox="0 0 440 448" role="img" aria-label="نقشهٔ شماتیک شبکهٔ پیادهٔ تئاتر شهر با هشت ورودی شماره‌گذاری‌شده">
+<defs><pattern id="lines" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M0 30V0H30" fill="none" stroke="#d0dfd9" stroke-width=".8"/></pattern></defs>
+<rect width="440" height="448" fill="url(#lines)"/>
+<g class="frame"><path d="M21 33l5-15 5 15-5-3z"/><text x="22" y="14">N</text>
+<path d="M20 431v5H$bar_end v-5" fill="none" stroke="#496662" stroke-width="1.6"/><text x="20" y="427">100 m</text></g>
+<g class="backdrop">$backdrop</g>
+$bands
+<g class="field">$targets</g>
+$marks
+</svg>
+<div class="legend"><span><i></i>مسیر پیاده</span><span><i></i>گذرگاه</span><span><i></i>خارج از فاصلهٔ انتخابی</span><span><i></i>هدف بازدید</span></div>
+</div>
+</article>
+<aside>
+<div><h2>اولویت بازدید</h2><p>اتصال ورودی شمال‌غربی و مسیرهای کوتاه کنار پارک دانشجو، ورودی شرقی، غربی و جنوبی را بررسی کنید. گسست نقشه می‌تواند طول مسیر را کمتر از واقع نشان دهد. از وجود مانع یا بسته‌بودن ورودی در محل اطلاعی نداریم.</p></div>
+<div><h2>کیفیت مسیر هنوز نامعلوم است</h2><p>رنگ خط‌ها نوع مسیر را نشان می‌دهد. هیچ بخش از این شبکه به تصویر امتیازدار و بازبینی‌شده متصل نشده است. نقطه‌های آبی برای بررسی هستند. محل مناسب و امن برداشت را در بازدید انتخاب کنید.</p></div>
+</aside>
+</main>
+<footer><span>منبع هندسه · <a href="https://www.openstreetmap.org/copyright" dir="ltr">© OpenStreetMap contributors</a> · ODbL 1.0</span>
+<a href="https://github.com/Mahyar-Zakeri/geo-synapse/pull/1">روش محاسبه و کد پژوهش</a></footer>
+</body></html>

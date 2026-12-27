@@ -12,7 +12,8 @@ from xml.etree import ElementTree as ET
 from app.services.import_footways import ATTRIBUTION, build_draft
 from app.services.network_service import analyze_network
 from app.services.sampling_service import haversine_distance
-from app.services.walk_report import analyze_walk, render_html
+from app.services.walk_report import analyze_walk
+from app.services.field_atlas import render_atlas
 
 SNAPSHOT = Path(__file__).resolve().parents[2] / 'docs/open-data/teatr.xml'
 SHA256 = 'fff7d02107644cbbb70d55e34eb1d3100847094da4a1736aaad5920732ab422f'
@@ -106,10 +107,7 @@ def documents():
     summary, layers, plan, entrances, draft = audit()
     files = {'summary.json': summary, 'entrances.geojson': entrances, 'targets.geojson': plan,
              'review-draft.json': draft, **{f'walk-{r}m.geojson': v for r, v in layers.items()}}
-    html = render_html(summary, layers).replace('<h1>پوشش مسیرهای پیاده و بازدید میدانی</h1>',
-        '<h1>تئاتر شهر · مسیرهای ثبت‌شده در نقشه</h1>'
-        '<p>پیش‌نویس بازدید میدانی بر اساس دادهٔ آزاد OpenStreetMap. هفت ورودی در محاسبه هستند. '
-        'اتصال سطحی ورودی شمال‌غربی مشخص نیست. مسیرها و تجهیزات روشنایی در محل بررسی نشده‌اند.</p>')
+    html = render_atlas(summary, layers, plan, entrances)
     return files, html
 
 
