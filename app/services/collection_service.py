@@ -42,11 +42,12 @@ class CollectionService:
                    if point.get('checked_google_panorama_id') == panorama_id)
         return next((owner for owners in (observed, checked) for owner in owners if owner != point_id), None)
 
-    def points(self, station_id):
+    def points(self, station_id, *, images=None):
         latest = {}
         for check in self.repo.checks(station_id):
             latest[(check['point_id'], check['source'])] = check
-        images = self.images(station_id)
+        if images is None:
+            images = self.images(station_id)
         by_point = defaultdict(list)
         for image in images:
             by_point[image['point_id']].append(image)
@@ -88,10 +89,11 @@ class CollectionService:
                 remote_links=generate_remote_view_links(point['latitude'], point['longitude'], point['recommended_headings'][0])))
         return result
 
-    def summary(self, station_id, points=None):
+    def summary(self, station_id, points=None, *, images=None):
+        if images is None:
+            images = self.images(station_id)
         if points is None:
-            points = self.points(station_id)
-        images = self.images(station_id)
+            points = self.points(station_id, images=images)
         return dict(total_points=len(points), total_images=len(images),
             accepted_images=sum(i['review_status'] == 'ACCEPTED' for i in images),
             pending_review=sum(i['review_status'] == 'PENDING_REVIEW' for i in images),
@@ -194,6 +196,7 @@ class CollectionService:
             raise ValueError('برای پذیرش، نمای پیاده‌رو، موقعیت، حریم خصوصی و اجازه استفاده را تأیید کنید.')
         if review.status != 'REJECTED':
             review.rejection_reason = ''
+        image['sidewalk_absence_confirmed'] = review.rejection_reason == 'NO_SIDEWALK'
         if 'dataset_split' not in review.model_fields_set:
             review.dataset_split = image.get('dataset_split', 'pilot')
         capture = image.get('directed_capture')

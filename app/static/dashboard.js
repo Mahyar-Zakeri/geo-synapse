@@ -156,8 +156,10 @@ function switchTab(name) {
     collection: 'گردآوری تصاویر پیاده‌رو',
     images: 'تصاویر تأییدشده',
     results: 'ارزیابی و نتایج',
+    network: 'شبکهٔ دسترسی پیاده', lab: 'آزمایش‌های تکمیلی',
     method: 'روش و چارچوب پژوهش'
   }[name];
+  if (name === 'network') networkMap?.invalidateSize();
   if (name === 'collection' && state.map) state.map.invalidateSize();
   $('#metrics').hidden = name !== 'collection';
   $('#station-exports').hidden = name !== 'collection';
@@ -187,18 +189,17 @@ async function loadStation() {
   if (!sid) return;
   resetPilotMap();
 
+  const seq = state.loadSequence = (state.loadSequence || 0) + 1;
   const stationPath = `/api/stations/${encodeURIComponent(sid)}`;
-  const [data, images] = await Promise.all([
-    api(stationPath + '/points'),
-    api(`/api/images/list?station_id=${encodeURIComponent(sid)}`)
-  ]);
-  if (sid !== state.stationId) return;
+  const data = await api(stationPath + '/points?include_images=true');
+  if (sid !== state.stationId || seq !== state.loadSequence) return;
   state.station = data.station;
   state.points = data.points;
-  state.images = images.images;
+  state.images = data.images;
   const validation = state.images.some(image => image.review_status === 'ACCEPTED' && image.dataset_split === 'validation');
-  $('.result-switch [aria-controls=human]').hidden = !validation;
-  if ($('#results').dataset.station !== sid || (!validation && !$('#human').hidden)) {
+  $('#benchmark-bundle').disabled = !validation;
+  $('#human-form').href = '/survey?' + new URLSearchParams({station:sid});
+  if ($('#results').dataset.station !== sid) {
     $('#results').dataset.station = sid;
     const hasPilot = state.images.some(image => image.review_status === 'ACCEPTED' && image.dataset_split === 'pilot');
     showResultView(validation && !hasPilot ? 'human' : 'gis');
@@ -217,35 +218,18 @@ async function loadStation() {
       : state.station.pilot
         ? 'خطوط سبز مسیرهای نمونه‌برداری‌اند. حریم دایره‌ای برای نمایش موقعیت است.'
         : 'نقاط دستیِ بدون مشاهده را می‌توانید روی نقشه جابه‌جا کنید.'
-    : 'نقطه‌ای وجود ندارد. دکمه «📍 افزودن نقطه» را فعال کرده و روی نقشه کلیک کنید.';
+    : 'برای تعیین محل نمونه، افزودن نقطه را فعال کنید.';
 
   const s = data.summary;
-  $('#metrics').innerHTML = `
-    <div class="metric card-blue">
-      <div class="metric-head">
-        <span class="metric-label">نقاط نمونه‌برداری فعال</span>
-        <span class="metric-icon">📍</span>
-      </div>
-      <strong>${fa(state.points.length)}</strong>
-      <span class="metric-caption">حریم ${fa(bufferRad)} متری ایستگاه</span>
-    </div>
-    <div class="metric card-green">
-      <div class="metric-head">
-        <span class="metric-label">نقاط دارای تصویر معتبر</span>
-        <span class="metric-icon">✅</span>
-      </div>
-      <strong>${fa(s.points_with_accepted_images ?? 0)}</strong>
-      <span class="metric-caption">${fa(state.points.filter(p => p.accepted_directions_count >= 2).length)} نقطه با دست‌کم دو جهت تأییدشده</span>
-    </div>
-    <div class="metric card-amber">
-      <div class="metric-head">
-        <span class="metric-label">تصاویر در انتظار بازبینی</span>
-        <span class="metric-icon">⏳</span>
-      </div>
-      <strong>${fa(s.pending_review ?? 0)}</strong>
-      <span class="metric-caption">${fa(s.total_images ?? 0)} تصویر ثبت‌شده</span>
-    </div>
-  `;
+  const metrics = [
+    ['نقطهٔ نمونه', state.points.length, 'points'],
+    ['دارای دو جهت یا بیشتر', state.points.filter(p => p.accepted_directions_count >= 2).length, 'ready'],
+    ['عکس تأییدشده', s.accepted_images, 'accepted'],
+    ['در انتظار بازبینی', s.pending_review, 'pending']
+  ];
+  $('#metrics').innerHTML = metrics.map(([label, count, action]) =>
+    `<button class="stat" data-stat="${action}"><strong>${fa(count)}</strong><span>${label}</span></button>`).join('');
+  refreshResearch();
   updateAddPointUi();
 
   $('#toggle-add-point').hidden = !!state.station.archived;
@@ -261,7 +245,7 @@ async function loadStation() {
   if (state.selected && state.points.some(p => p.point_id === state.selected)) selectPoint(state.selected);
   else {
     state.selected = null;
-    $('#point-inspector').innerHTML = '<div class="empty-state"><h2>انتخاب نقطه</h2><p>روی یک نقطه در نقشه یا جدول بزنید.</p></div>';
+    renderInspectorStart();
   }
 }
 
@@ -321,10 +305,10 @@ function updateStatusFilterCounts() {
 }
 
 function filteredPoints() {
-  const term = $('#search').value.trim().toLowerCase();
+  const term = normalizeQuery($('#search').value);
   const status = $('#status-filter').value;
   return state.points.filter(point => {
-    const matchTerm = !term || `${point.point_id} ${point.street_name}`.toLowerCase().includes(term);
+    const matchTerm = !term || normalizeQuery(`${point.point_id} ${point.street_name}`).includes(term);
     return matchTerm && (!status || reviewState(point) === status);
   });
 }
@@ -555,10 +539,15 @@ function renderMap() {
     );
 
     // Standard OpenStreetMap ONLY
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const baseLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
     }).addTo(state.map);
+
+    let loadedTiles = 0;
+    baseLayer.on('loading',()=>{loadedTiles=0;});
+    baseLayer.on('tileload',()=>{loadedTiles++;$('#map-fallback-note').hidden=true;});
+    baseLayer.on('load',()=>{$('#map-fallback-note').hidden=loadedTiles>0;});
 
     // Map click handler for interactive actions
     state.map.on('click', async (e) => {
@@ -615,11 +604,11 @@ function renderMap() {
   // 2. Station Center Marker Pin
   const stationIcon = L.divIcon({
     className: 'station-div-icon',
-    html: `<div class="station-marker-pin" title="${esc(state.station.station_name_fa)}">📍 ${esc(state.station.station_name_fa)}</div>`,
-    iconSize: [160, 36],
-    iconAnchor: [80, 18]
+    html: '<div class="center-pin"></div>',
+    iconSize: [20,20],
+    iconAnchor: [10,10]
   });
-  const stationMarker = L.marker([state.station.center_lat, state.station.center_lon], {icon: stationIcon}).addTo(state.map);
+  const stationMarker = L.marker([state.station.center_lat, state.station.center_lon], {icon: stationIcon, zIndexOffset:-100, title:state.station.station_name_fa}).addTo(state.map);
   stationMarker.bindPopup(`<b>${esc(state.station.station_name_fa)}</b><br><small>مرکز حریم پیاده‌روی (${fa(stationRadius)} متر)</small>`);
   state.markers.push(stationMarker);
 
@@ -674,7 +663,10 @@ function renderMap() {
     marker._pointId = p.point_id;
     marker._bufferCircle = pointBuffer;
 
-    marker.on('click', () => selectPoint(p.point_id));
+    marker.on('click', () => {
+      selectPoint(p.point_id);
+      if (matchMedia('(max-width:980px)').matches) $('.inspector-panel').scrollIntoView({block:'nearest'});
+    });
 
     // Move 10m buffer circle in real-time as marker is dragged
     marker.on('drag', (e) => {
@@ -701,11 +693,11 @@ function renderMap() {
     latlngs.push([state.station.center_lat, state.station.center_lon]);
     state.map.fitBounds(latlngs, {padding: [48, 48]});
   } else {
-    state.map.setView([state.station.center_lat, state.station.center_lon], 16);
+    state.map.fitBounds(catchmentBuffer.getBounds(), {padding:[30,30], maxZoom:18});
   }
 
   // Render Metro & BRT transit stations layer
-  renderTransitLayer();
+  if (!state.metroLayer) renderTransitLayer();
   initMapSearch();
 }
 
@@ -749,7 +741,7 @@ function renderTransitLayer() {
       iconAnchor: isMetro ? [11, 11] : [10, 10]
     });
 
-    const marker = L.marker([st.lat, st.lon], { icon });
+    const marker = L.marker([st.lat, st.lon], { icon, zIndexOffset:-300 });
     const popupHtml = `
       <div class="transit-popup">
         <h4>${isMetro ? '🚇' : '🚌'} ایستگاه ${esc(st.name_fa)}</h4>
@@ -842,6 +834,7 @@ function initMapSearch() {
         } catch (_) {}
       }
 
+      if (searchInput.value.trim().toLowerCase() !== q) return;
       if (resultsDropdown) {
         if (items.length === 0) {
           resultsDropdown.innerHTML = '<div class="search-item"><span class="search-item-title">موردی یافت نشد</span></div>';
@@ -1022,8 +1015,17 @@ function selectPoint(id) {
 }
 
 function renderImages() {
-  const images = state.images.filter(image => image.review_status === 'ACCEPTED');
-  $('#stat-accepted-val').textContent = `(${fa(images.length)})`;
+  const accepted = state.images.filter(image => image.review_status === 'ACCEPTED');
+  $('#photo-query').hidden = $('#photo-split').hidden = !accepted.length;
+  $('.gallery-filters').hidden = !state.images.length;
+  const query = normalizeQuery($('#photo-query').value);
+  const split = $('#photo-split').value;
+  const images = accepted.filter(i => (!split || split === i.dataset_split) && normalizeQuery(i.point_id+' '+i.street_name).includes(query));
+  $('#stat-accepted-val').textContent = fa(images.length) + ' از ' + fa(accepted.length);
+  if (!images.length && accepted.length) {
+    $('#image-grid').innerHTML='<div class="empty-state">عکسی مطابق این جستجو پیدا نشد.</div>';
+    return;
+  }
   const cardinalMap = {0: 'شمال (۰°)', 90: 'شرق (۹۰°)', 180: 'جنوب (۱۸۰°)', 270: 'غرب (۲۷۰°)', 360: 'پانورامای ۳۶۰° (کامل)'};
 
   $('#image-grid').innerHTML = images.map(i => {
@@ -1079,6 +1081,7 @@ function renderImages() {
 
         <!-- Meta Tags Row -->
         <div class="image-meta-chips">
+          <span class="meta-chip">${esc(({pilot:'پایلوت',validation:'اعتبارسنجی انسانی',main:'مطالعهٔ اصلی'})[i.dataset_split])}</span>
           <span class="meta-chip chip-source" title="منبع برداشت">🌐 ${esc(sourceNames[i.source] || i.source)}</span>
           ${author ? `<span class="meta-chip chip-author" title="عکاس: ${esc(i.attribution)}">👤 ${esc(author)}</span>` : ''}
         </div>
@@ -1119,6 +1122,10 @@ async function openReview(imageId, readOnly = false) {
     const review = image.review || {};
     form.elements.status.value = image.review_status === 'REJECTED' ? 'REJECTED' : 'ACCEPTED';
     form.elements.rejection_reason.value = review.rejection_reason || '';
+    const sibling = state.images.find(i=>i.point_id===image.point_id && i.review_status==='ACCEPTED' && i.image_id!==imageId);
+    $('#review-split').value = sibling?.dataset_split || image.dataset_split || 'pilot';
+    $('#review-split').disabled = !!sibling || !!(image.directed_capture && image.directed_capture.plan.method !== 'preview_heading');
+    $('#save-next').hidden = !state.images.some(i=>i.image_id!==imageId && i.review_status==='PENDING_REVIEW');
     updateReviewFields();
     for (const key of ['sidewalk_visible', 'location_verified', 'privacy_checked', 'rights_confirmed']) {
       form.elements[key].checked = review[key] === true;
@@ -1187,6 +1194,8 @@ async function loadValidation() {
   const experiment = $('#experiment').value;
   const data = await api(`/api/stations/${encodeURIComponent(stationId)}/validation${experiment ? '?experiment_id='+encodeURIComponent(experiment) : ''}`);
   if (stationId !== state.stationId || experiment !== $('#experiment').value) return;
+  const total = data.validation_images;
+  $('#human-progress').textContent = total ? fa(total)+' عکس · '+fa(data.rating_counts.URBAN_EXPERT)+' از '+fa(3*total)+' پاسخ متخصصان · '+fa(data.rating_counts.CITIZEN)+' از '+fa(3*total)+' پاسخ شهروندان' : 'از گردآوری تصاویر، برای اولین نمای یک نقطهٔ مستقل، گروه «اعتبارسنجی انسانی» را انتخاب کنید. برای هر عکس به سه متخصص و سه شهروند نیاز دارید.';
   state.result = data;
   state.spatialResult = null;
   $('#spatial-results').replaceChildren();
@@ -1505,6 +1514,7 @@ async function loadPointTextResult(slot, input, isLatest) {
       throw new Error('ساختار نتیجه یا خطاهای این فایل معتبر نیست.');
     }
     reports[size] = report;
+    renderIssues();
     renderPointTextResult();
   } catch (error) {
     if (reports === state.pointTextReports && isLatest()) {
@@ -1557,6 +1567,12 @@ function renderBenchmark() {
     const alpha = metricValue(coverage.ordinal_alpha);
     return `${name} · ${fa(coverage.reference_images)} تصویر با مرجع قابل قضاوت · ${fa(coverage.common_image_ids.length)} تصویر مشترک · ${fa(coverage.points_with_one_view)} نقطه با فقط یک نمای مشترک · آلفا ${alpha}`;
   }).join(' | ');
+  $('#bootstrap-note').textContent = unit !== 'image' ? '' :
+    'فاصلهٔ اطمینان ۹۵٪ اختلاف MAE پیشرفته و ساده با بازنمونه‌گیری نقطه‌ها (حداقل پنج نقطه، مقدار منفی به نفع پیشرفته) · ' +
+    groups.flatMap(([group,indicators])=>Object.entries(indicators[indicator].paired_bootstrap).map(([m,ci])=>{
+      const bounds=ci.expert_minus_base_mae_ci95;
+      return (group==='URBAN_EXPERT'?'متخصصان ':'شهروندان ')+modelSize(m)+' '+(bounds?bounds.map(decimal).join(' تا '):'دادهٔ ناکافی');
+    })).join(' · ');
   $('#benchmark-metrics').innerHTML = groups.flatMap(([group, indicators]) => {
     const stats = indicators[indicator];
     return stats.conditions.map(condition => {
@@ -1843,33 +1859,6 @@ function downloadJson(filename, data) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-function initTheme() {
-  const saved = localStorage.getItem('didehrah-theme') || 'dark';
-  applyTheme(saved);
-  const btn = $('#theme-toggle');
-  if (btn) {
-    btn.addEventListener('click', () => {
-      const current = document.documentElement.getAttribute('data-theme') || 'dark';
-      const next = current === 'dark' ? 'light' : 'dark';
-      applyTheme(next);
-      localStorage.setItem('didehrah-theme', next);
-    });
-  }
-}
-
-function applyTheme(theme) {
-  document.documentElement.setAttribute('data-theme', theme);
-  if (theme === 'dark') {
-    document.body.classList.add('dark-theme');
-  } else {
-    document.body.classList.remove('dark-theme');
-  }
-  const icon = document.querySelector('.theme-icon');
-  const label = document.querySelector('.theme-label');
-  if (icon) icon.textContent = theme === 'dark' ? '☀️' : '🌙';
-  if (label) label.textContent = theme === 'dark' ? 'حالت روشن' : 'حالت تیره';
-}
-
 // Global click event handlers
 document.addEventListener('click', async (event) => {
   // Toggle Metro transit layer
@@ -1967,7 +1956,7 @@ document.addEventListener('click', async (event) => {
   if (setCenterBtn) {
     state.setCenterMode = !state.setCenterMode;
     state.addPointMode = false;
-    $('#toggle-add-point')?.classList.remove('active-tool');
+    updateAddPointUi();
     setCenterBtn.classList.toggle('active-tool', state.setCenterMode);
     const banner = $('#map-mode-banner');
     if (banner) {
@@ -2021,10 +2010,17 @@ document.addEventListener('click', async (event) => {
   }
 
   const tab = event.target.closest('[data-tab]');
-  if (tab) switchTab(tab.dataset.tab);
+  if (tab) {
+    switchTab(tab.dataset.tab);
+    if(tab.dataset.result) showResultView(tab.dataset.result);
+    window.scrollTo(0,0);
+  }
 
   const point = event.target.closest('[data-point]');
-  if (point) selectPoint(point.dataset.point);
+  if (point) {
+    selectPoint(point.dataset.point);
+    $('.inspector-panel').scrollIntoView({block:'nearest'});
+  }
 
   const mapPoint = event.target.closest('[data-map-point]');
   if (mapPoint) selectPoint(mapPoint.dataset.mapPoint);
@@ -2048,8 +2044,10 @@ document.addEventListener('click', async (event) => {
 $('#station-form')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = e.target;
-  const button = form.querySelector('button[type=submit]');
-  button.disabled = true;
+  if (form.dataset.saving) return;
+  form.dataset.saving = '1';
+  const buttons = form.querySelectorAll('[type=submit]');
+  buttons.forEach(b=>b.disabled = true);
   form.querySelector('.form-error').textContent = '';
 
   try {
@@ -2066,11 +2064,12 @@ $('#station-form')?.addEventListener('submit', async (e) => {
     notice(`ایستگاه جدید «${created.station.station_name_fa}» با موفقیت ایجاد شد.`);
     form.closest('dialog').close();
 
-    await setStations((await api('/api/stations')).stations, created.station.station_id);
+    await setStations((await api('/api/stations?include_summary=false')).stations, created.station.station_id);
   } catch (err) {
     form.querySelector('.form-error').textContent = err.message;
   } finally {
-    button.disabled = false;
+    delete form.dataset.saving;
+    buttons.forEach(b=>b.disabled = false);
   }
 });
 
@@ -2118,7 +2117,10 @@ async function setStations(stations, preferred) {
 
 $('#station').addEventListener('change', e => selectStation(e.target.value));
 async function selectStation(sid) {
+  resetResearch();
   state.stationId = sid;
+  if (state.searchMarker) state.searchMarker.remove();
+  $('#clear-map-search').click();
   $('#btn-delete-station').disabled = true;
   $('#search').value = $('#status-filter').value = '';
   switchTab('collection');
@@ -2231,7 +2233,7 @@ $('#btn-delete-station').addEventListener('click', async () => {
     const query = new URLSearchParams({expected_points:points, expected_images:images});
     await api('/api/stations/'+encodeURIComponent(sid)+'?'+query, {method:'DELETE'});
     for (const key of state.captureMessages.keys()) if (key.startsWith(sid+'/')) state.captureMessages.delete(key);
-    await setStations((await api('/api/stations')).stations);
+    await setStations((await api('/api/stations?include_summary=false')).stations);
   });
 });
 
@@ -2243,6 +2245,8 @@ function updateReviewFields() {
   save.classList.toggle('confirm-remove',status === 'REJECTED');
   for (const box of form.querySelectorAll('.checklist input')) box.required = status === 'ACCEPTED';
   $('#reject-reason').hidden = status !== 'REJECTED';
+  $('#absence-hint').hidden = status !== 'REJECTED' || form.elements.rejection_reason.value !== 'NO_SIDEWALK';
+  $('#split-field').hidden = status !== 'ACCEPTED';
   form.querySelector('.checklist').hidden = status !== 'ACCEPTED';
   $('#review-hint').textContent = {
     ACCEPTED: 'اگر مسیر عابر دیده می‌شود، کیفیت پایین کف یا وجود مانع هم برای پژوهش مهم است.',
@@ -2252,38 +2256,46 @@ function updateReviewFields() {
 }
 
 $('#review-form').addEventListener('change', e => {
-  if (e.target.name === 'status') updateReviewFields();
+  if (['status','rejection_reason'].includes(e.target.name)) updateReviewFields();
 });
 $('#review-form')?.addEventListener('submit', e => {
   e.preventDefault();
+  const next = e.submitter?.id === 'save-next';
+  const current = state.reviewId;
   submitDialog(e.target, async () => {
     const data = Object.fromEntries(new FormData(e.target));
+    if (data.status==='ACCEPTED') data.dataset_split = $('#review-split').value;
     ['sidewalk_visible','location_verified','privacy_checked','rights_confirmed'].forEach(k => data[k] = e.target.elements[k].checked);
     await post(`/api/images/${encodeURIComponent(state.reviewId)}/review`, data);
     notice('بازبینی تصویر ثبت شد.');
-  });
+  }).then(saved => { if (saved && next) reviewNext(current); });
 });
 
 async function submitDialog(form, action) {
-  const button = form.querySelector('button[type=submit]');
-  button.disabled = true;
+  if (form.dataset.saving) return;
+  form.dataset.saving = '1';
+  const buttons = form.querySelectorAll('[type=submit]');
+  buttons.forEach(b=>b.disabled = true);
   form.querySelector('.form-error').textContent = '';
   try {
     await action();
     form.closest('dialog').close();
     await loadStation();
+    return true;
   } catch(error) {
     form.querySelector('.form-error').textContent = error.message;
+    return false;
   } finally {
-    button.disabled = false;
+    delete form.dataset.saving;
+    buttons.forEach(b=>b.disabled = false);
   }
 }
 
-(async function init() {
+document.addEventListener('DOMContentLoaded', async function init() {
   initTheme();
   try {
     const [stationsData, settings, rubrics] = await Promise.all([
-      api('/api/stations'),
+      api('/api/stations?include_summary=false'),
       api('/api/settings/status'),
       api('/api/rubrics')
     ]);
@@ -2306,10 +2318,9 @@ async function submitDialog(form, action) {
         <ol>${Object.values(index.rubric).map(level => `<li>${esc(level)}</li>`).join('')}</ol>
       </details>
     `).join('');
-    await loadTransitStations();
-    await setStations(stationsData.stations);
+    await Promise.all([loadTransitStations(), setStations(stationsData.stations)]);
     if (state.station?.primary_study && state.points.length === 1) selectPoint(state.points[0].point_id);
   } catch(error) {
     notice(error.message, true);
   }
-})();
+});

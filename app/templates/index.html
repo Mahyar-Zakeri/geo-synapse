@@ -4,27 +4,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800;900&display=swap"
-    rel="stylesheet">
+  <link rel="preload" href="/static/vendor/Vazirmatn.ttf" as="font" type="font/ttf" crossorigin>
   <title>GeoSynapse | پایش محیط پیاده ایستگاه‌های حمل‌ونقل همگانی</title>
   <link rel="stylesheet" href="/static/vendor/leaflet.css">
   <link rel="stylesheet" href="/static/styles.css?v={{ asset_versions['styles.css'] }}">
   <script src="/static/vendor/leaflet.js"></script>
+  <link rel="stylesheet" href="/static/workspace.css?v={{ asset_versions['workspace.css'] }}">
+  <script defer src="/static/theme.js?v={{ asset_versions['theme.js'] }}"></script>
   <script defer src="/static/dashboard.js?v={{ asset_versions['dashboard.js'] }}"></script>
+  <script defer src="/static/workspace.js?v={{ asset_versions['workspace.js'] }}"></script>
 </head>
 
 <body class="dark-theme">
   <aside class="sidebar">
-    <a class="wordmark" href="/">GeoSynapse<span> پایش هوشمند محیط پیاده روی</span></a>
+    <a class="wordmark" href="/"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="m18 3 15 8-15 8L3 11z" fill="currentColor"/><path d="m3 18 15 8 15-8M3 25l15 8 15-8" fill="none" stroke="currentColor" stroke-width="3"/></svg>GeoSynapse<span>پایش مسیرهای پیاده</span></a>
     <div class="sidebar-label">بخش‌های سامانه</div>
     <nav aria-label="بخش‌های سامانه">
-      <button class="nav-button active" data-tab="collection">گردآوری تصاویر</button>
-      <button class="nav-button" data-tab="images">تصاویر تأییدشده</button>
-      <button class="nav-button" data-tab="results">ارزیابی و نتایج</button>
-      <button class="nav-button" data-tab="method">چارچوب روش پژوهش</button>
+      <button class="nav-button active" data-tab="collection"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15m6-12v15"/></svg>گردآوری تصاویر</button>
+      <button class="nav-button" data-tab="images"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3z M3 16l5-5 5 5 3-3 5 5 M15 8h1"/></svg>تصاویر تأییدشده</button>
+      <button class="nav-button" data-tab="results"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v17h17 M9 15v-4m5 4V6m5 9V9"/></svg>ارزیابی و نتایج</button>
+      <button class="nav-button" data-tab="network"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h8M6 8v8m2 1 8-9m-8 10h8 M3 3h5v5H3zm13 0h5v5h-5zM3 16h5v5H3zm13 0h5v5h-5z"/></svg>شبکهٔ پیاده</button>
+      <button class="nav-button" data-tab="lab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8M10 3v7L4 20h16l-6-10V3M8 14h8"/></svg>آزمایش‌های تکمیلی</button>
+      <button class="nav-button" data-tab="method"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5C9 3 6 3 2 4v15q6-2 10 1 4-3 10-1V4q-6-1-10 1v15"/></svg>روش پژوهش</button>
     </nav>
+    <div class="sidebar-foot"><a href="/survey" target="_blank" rel="noopener">فرم ارزیابی انسانی ↗</a>
+      <p>پردازش مدل‌ها <b id="backend-status"></b></p></div>
   </aside>
 
   <div class="workspace">
@@ -40,7 +44,7 @@
             </svg>
           </button>
           <button id="btn-add-station" class="secondary" type="button">＋ افزودن ایستگاه</button>
-          <button id="btn-delete-station" class="quiet danger-link" type="button" disabled>حذف ایستگاه</button>
+          <button id="btn-delete-station" title="حذف ایستگاه" aria-label="حذف ایستگاه" class="quiet danger-link" type="button" disabled>حذف ایستگاه</button>
         </div>
 
         <button id="theme-toggle" class="quiet button theme-toggle-btn" title="تغییر حالت تیره / روشن"
@@ -53,7 +57,7 @@
     <main>
       <section class="page-heading">
         <div>
-          <div class="eyebrow">سامانه پژوهش شهری و هوش مکانی</div>
+
           <h1 id="page-title">گردآوری تصاویر پیاده‌رو</h1>
           <p id="station-description">در حال بارگذاری ایستگاه مطالعه…</p>
         </div>
@@ -115,7 +119,7 @@
               </div>
               <div id="map" class="map-container" role="region" aria-label="نقشه تعاملی نمونه‌برداری پیاده"></div>
             </div>
-            <div id="map-fallback-note" class="map-fallback-note" hidden>نمای شماتیک جایگزین نقشه</div>
+            <div id="map-fallback-note" class="map-fallback-note" hidden>نقشهٔ پایه بارگذاری نشد. اتصال اینترنت را بررسی کنید.</div>
 
             <div class="map-legend">
               <span><i class="legend-circle station-circle"></i> مرکز ایستگاه</span>
@@ -188,6 +192,12 @@
           </div>
         </div>
 
+        <div class="actions gallery-filters">
+          <input id="photo-query" type="search" placeholder="کد نقطه یا نام معبر" aria-label="جستجوی عکس">
+          <select id="photo-split" aria-label="گروه عکس"><option value="">همهٔ گروه‌ها</option><option value="pilot">پایلوت</option><option value="validation">اعتبارسنجی انسانی</option><option value="main">مطالعهٔ اصلی</option></select>
+          <button id="review-next" class="secondary"></button>
+          <button id="review-log" class="secondary">گزارش بازبینی (GeoJSON)</button>
+        </div>
         <div id="image-grid" class="image-grid"></div>
       </section>
 
@@ -195,7 +205,7 @@
         <div class="result-switch" role="group" aria-label="نوع ارزیابی">
           <button type="button" aria-controls="gis" aria-pressed="true">مقایسهٔ مکانی</button>
           <button type="button" aria-controls="descriptions" aria-pressed="false">توصیف متنی نقاط</button>
-          <button type="button" aria-controls="human" aria-pressed="false" hidden>اعتبارسنجی انسانی</button>
+          <button type="button" aria-controls="human" aria-pressed="false">اعتبارسنجی انسانی</button>
         </div>
         <div id="descriptions" hidden>
         <details class="text-setup">
@@ -271,6 +281,9 @@
         </section>
         </div>
         <div id="human" hidden>
+        <section class="panel"><h2>پیشرفت ارزیابی مستقل</h2>
+        <p id="human-progress" role="status"></p>
+        <a class="button secondary" id="human-form" target="_blank" rel="noopener">فرم ارزیابی ایستگاه ↗</a></section>
         <section class="panel" aria-labelledby="benchmark-title">
           <div class="panel-heading">
             <div>
@@ -300,6 +313,7 @@
               </select>
             </label>
             <p id="benchmark-coverage" class="hint"></p>
+            <p id="bootstrap-note" class="hint"></p>
             <p class="hint">اثر حذف هر جهت از نقاط چهار‌نما در گزارش JSON آمده است.</p>
             <div class="table-wrap">
               <table class="data-table">
@@ -418,7 +432,18 @@
         </section>
         </div>
       </section>
+      {% include 'research.html' %}
       <section id="method" class="tab-panel" hidden>
+        <section class="panel">
+          <h2>مسیر اجرای پژوهش</h2>
+          <ol class="protocol">
+            <li>ورودی‌ها، گذرگاه‌ها و دو سمت مسیر را روی شبکه بررسی کنید. دایرهٔ روی نقشه فقط محدودهٔ نمایش است.</li>
+            <li>هر نقطه را به یک گروه اختصاص دهید. نمونهٔ انسانی باید از نقاط و پانوراماهای آزمایش اولیه مستقل باشد.</li>
+            <li>از عکس‌های یکسان برای سه سطح پرامپت و هر دو مدل استفاده کنید. امتیازها برای هر عکس و متن توصیفی برای هر نقطه تولید می‌شود.</li>
+            <li>تکرارپذیری را از اجرای مستقل و دقت را نسبت به نظر سه متخصص و سه شهروند، جداگانه برای هر گروه، بسنجید.</li>
+            <li>پس از انتخاب روش، عکس‌ها را به قطعهٔ قابل مشاهده نسبت دهید. میانگین وزنی ایستگاه را همراه با سهم طول دارای امتیاز گزارش کنید.</li>
+          </ol>
+        </section>
         <div class="panel-heading">
           <h2>چارچوب نظری و سنجه‌های ارزیابی</h2>
         </div>
@@ -526,17 +551,22 @@
           <label><input type="radio" name="status" value="REJECTED">رد عکس</label>
           <label><input type="radio" name="status" value="PENDING_REVIEW">بررسی بعدی</label>
         </fieldset>
+          <label id="split-field">گروه پژوهش
+            <select id="review-split"><option value="pilot">آزمایشی (پایلوت)</option><option value="validation">اعتبارسنجی انسانی</option><option value="main">مطالعهٔ اصلی</option></select>
+            <small>برای همهٔ نماهای یک نقطه گروه یکسان انتخاب کنید. پس از ثبت بسته، گروه ثابت می‌ماند.</small>
+          </label>
           <label id="reject-reason" hidden>دلیل رد این نما
             <select name="rejection_reason">
               <option value="">انتخاب دلیل (اختیاری)</option>
               <option>مسیر پیاده خارج از کادر است</option>
+              <option value="NO_SIDEWALK">محل کاملاً دیده می‌شود و پیاده‌رو وجود ندارد</option>
               <option>دید مسیر مسدود است</option>
               <option>تاری یا اعوجاج شدید</option>
               <option>موقعیت یا جهت اشتباه</option>
               <option>نمای تکراری</option>
             </select>
           </label>
-        <p id="review-hint" class="hint"></p>
+        <p id="absence-hint" hidden>نبود پیاده‌رو در گزارش بازبینی به عنوان یافته ثبت می‌شود. این عکس وارد امتیازدهی نمی‌شود.</p><p id="review-hint" class="hint"></p>
         <div class="checklist" style="margin-top: 10px;">
           <label><input type="checkbox" name="sidewalk_visible">سطح پیاده‌رو یا مسیر عبور عابر مشخص است.</label>
           <label><input type="checkbox" name="location_verified">موقعیت و زاویه با نقشه تطابق دارد.</label>
@@ -550,7 +580,7 @@
       <p class="form-error" role="alert" style="color: #ef4444; margin-top: 6px;"></p>
       <div class="actions review-actions">
         <button class="primary" type="submit">ثبت بازبینی</button>
-        <button type="button" class="quiet close-dialog">انصراف</button>
+        <button type="submit" class="secondary" id="save-next">ثبت و عکس بعدی</button><button type="button" class="quiet close-dialog">انصراف</button>
         <button type="button" id="btn-quick-delete" class="quiet danger-link">حذف عکس</button>
       </div>
       </div>

@@ -52,13 +52,16 @@ def health():
 
 
 @router.get('/stations')
-def stations(request: Request):
+def stations(request: Request, include_summary: bool = True):
     service = services(request)
     stations = sorted(
         (s for s in service.registry.stations if not service.registry.archived(s['station_id'])),
         key=lambda station: not station.get('primary_study', False),
     )
-    return {'stations': [dict(service.registry.display_station(s), summary=service.summary(s['station_id'])) for s in stations]}
+    result = [service.registry.display_station(s) for s in stations]
+    if include_summary:
+        result = [dict(s, summary=service.summary(s['station_id'])) for s in result]
+    return {'stations': result}
 
 
 @router.get('/settings/status')
@@ -72,11 +75,12 @@ def settings_status(request: Request):
 
 
 @router.get('/stations/{station_id}/points')
-def points(station_id: str, request: Request, bbox: str | None = None):
+def points(station_id: str, request: Request, bbox: str | None = None, include_images: bool = False):
     service = services(request)
     station = service.registry.display_station(service.registry.station(station_id))
-    pts = service.points(station_id)
-    summary = service.summary(station_id, pts)
+    images = service.images(station_id)
+    pts = service.points(station_id, images=images)
+    summary = service.summary(station_id, pts, images=images)
     if bbox is not None:
         try:
             min_lon, min_lat, max_lon, max_lat = map(float, bbox.split(','))
@@ -85,7 +89,11 @@ def points(station_id: str, request: Request, bbox: str | None = None):
         if not (-180 <= min_lon <= max_lon <= 180 and -90 <= min_lat <= max_lat <= 90):
             raise HTTPException(422, 'مختصات محدوده معتبر نیست.')
         pts = [p for p in pts if min_lon <= p['longitude'] <= max_lon and min_lat <= p['latitude'] <= max_lat]
-    return dict(station=station, points=pts, summary=summary)
+    result = dict(station=station, points=pts, summary=summary)
+    if include_images:
+        ids = {p['point_id'] for p in pts}
+        result['images'] = [i for i in images if i['point_id'] in ids]
+    return result
 
 
 @router.get('/stations/{station_id}/pilot')
@@ -300,6 +308,11 @@ def coverage_layer(station_id: str, request: Request):
 @router.post('/stations/{station_id}/pilot-bundle')
 def pilot_bundle(station_id: str, request: Request):
     return scoring_zip(station_id, request, 'pilot')
+
+
+@router.post('/stations/{station_id}/main-bundle')
+def main_bundle(station_id: str, request: Request):
+    return scoring_zip(station_id, request, 'main')
 
 
 @router.post('/stations/{station_id}/validation-bundle')

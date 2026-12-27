@@ -1,0 +1,90 @@
+<section id="network" class="tab-panel" hidden>
+  <section class="panel">
+    <h2>فاصله از ورودی ایستگاه روی مسیر پیاده</h2>
+    <p>یک فایل GeoJSON شامل ورودی‌ها و قطعات قابل عبور بارگذاری کنید. قبل از ثبت نقاط می‌توانید اتصال مسیرها و فاصلهٔ نمونه‌ها را روی نقشه کنترل کنید.</p>
+    <details class="explain">
+      <summary>ساختار فایل و روش محاسبه</summary>
+      <p>در یک FeatureCollection با مختصات WGS84، برای هر ورودی یک Point با <code>entrance_id</code> و برای هر قطعه یک LineString با <code>segment_id</code> متنی و یکتا بسازید. برای مسیر و سمت پیاده‌رو از <code>route_id</code> و <code>sidewalk_side</code> استفاده کنید.</p>
+      <p>خط‌ها دوطرفه‌اند. هر ورودی باید بر انتهای یک خط قرار بگیرد. اتصال فقط از رأس‌های ابتدا و انتهای کاملاً یکسان برقرار می‌شود. مسیر را در محل اتصال بشکنید و گذرگاه مجاز را جداگانه رسم کنید. عبور دو خط از روی هم اتصال ایجاد نمی‌کند.</p>
+      <p>نمونه‌ها با فاصلهٔ ثابت و حاشیهٔ مساوی از دو سر هر قطعهٔ متصل پیشنهاد می‌شوند. هر قطعهٔ کوتاه یک نقطه در میانه دارد. فاصله تا نزدیک‌ترین ورودی با الگوریتم دایکسترا محاسبه می‌شود.</p>
+      <p>برای تحلیل کیفیت، عکس‌ها را پس از بررسی شبکه در بخش «انتساب دستی» انتخاب کنید یا شناسه‌هایشان را در آرایهٔ <code>image_ids</code> هر قطعه وارد کنید. هر عکس فقط در یک قطعه مجاز است. شناسه‌ها در گزارش بازبینی موجودند.</p>
+      <button id="network-template" class="secondary">دریافت الگوی خالی</button>
+    </details>
+    <form id="network-form">
+      <div class="line-controls">
+        <label>شبکهٔ پیاده<input type="file" id="network-input" accept=".geojson,.json" required></label>
+        <label>گام نمونه‌برداری (متر)<input type="number" id="network-step" min="5" max="100" value="25" required></label>
+        <button class="primary" type="submit">بررسی شبکه</button>
+      </div>
+      <details class="explain">
+        <summary>امتیازهای پایلوت یا مطالعهٔ اصلی (اختیاری)</summary>
+        <div class="line-controls">
+          <label>گروه<select id="network-split"><option value="pilot">پایلوت</option><option value="main">مطالعهٔ اصلی</option></select></label>
+          <label>فایل امتیازها<input id="network-scores" type="file" accept=".json"></label>
+          <label>مدل<select id="network-model"><option value="qwen3-vl:2b-instruct">۲B</option><option value="qwen3-vl:8b-instruct">۸B</option></select></label>
+          <label>پرامپت<select id="network-level"><option value="EXPERT">پیشرفته</option><option value="GUIDED">متوسط</option><option value="BASE">ساده</option></select></label>
+        </div>
+        <div class="actions">
+          <button class="secondary" type="button" id="main-bundle">بستهٔ مطالعهٔ اصلی (ZIP)</button>
+          <a class="button secondary" href="/static/research/point-text-colab.ipynb?v={{ asset_versions['research/point-text-colab.ipynb'] }}" download>دفترچهٔ Colab</a>
+          <a class="button secondary" href="/static/research/run_validation_scores.py?v={{ asset_versions['research/run_validation_scores.py'] }}" download>اسکریپت امتیازدهی</a>
+        </div>
+        <p>بستهٔ اصلی را با اسکریپت در گام ۳ دفترچه اجرا کنید. در گام ۵ فایل <bdi>main-scores.json</bdi> را دریافت کنید. برای پایلوت از <bdi>pilot-scores.json</bdi> استفاده کنید. مدل و پرامپت مطالعهٔ اصلی را طبق نتیجهٔ اعتبارسنجی انتخاب کنید.</p>
+        <p>کیفیت هر قطعه میانگین امتیازهای کلی معتبر آن است. برای میانگین ایستگاه فقط طول قطعات متصل و دارای امتیاز وزن می‌گیرد.</p>
+      </details>
+      <p class="hint">این پیش‌نمایش هیچ نقطه‌ای در ایستگاه ثبت نمی‌کند. برای نگهداری نتایج، خروجی بگیرید.</p>
+      <p id="network-error" class="form-error" role="alert"></p>
+    </form>
+  </section>
+  <section class="panel" id="network-output" hidden>
+    <div class="panel-heading"><h2>پوشش شبکهٔ پیاده</h2>
+      <div class="actions"><button id="network-download" class="secondary">شبکه (GeoJSON)</button>
+        <button id="samples-download" class="primary">نقاط پیشنهادی (GeoJSON)</button></div></div>
+    <div id="network-summary"></div>
+    <details id="assignments" class="explain" hidden>
+      <summary>انتساب دستی عکس‌ها به قطعات</summary>
+      <p>قطعه‌ای را انتخاب کنید که در تصویر دیده می‌شود. موارد مبهم را خالی بگذارید. پس از محاسبه، فایل شبکه را دریافت کنید تا انتساب‌ها حفظ شوند.</p>
+      <div class="line-controls"><label>تصویر تأییدشده<select id="assign-photo"></select></label>
+        <label>قطعهٔ قابل مشاهده<select id="assign-segment"></select></label>
+        <button id="assign-next" class="secondary">عکس بعدی</button>
+        <button id="assign-apply" class="primary">محاسبهٔ دوباره</button>
+      </div>
+      <img id="assign-preview" alt="نمای انتخابی برای تعیین قطعه">
+      <p id="assignment-info" role="status"></p>
+    </details>
+    <div id="network-map" aria-label="قطعات شبکه و نمونه‌های پیشنهادی"></div>
+    <p id="network-legend" class="hint">خط سبز مسیر متصل و خط قرمز مسیر جداافتاده است. دایره‌های آبی نمونه‌های پیشنهادی‌اند. برای دیدن فاصله و شناسه روی عارضه بزنید.</p>
+  </section>
+</section>
+<section id="lab" class="tab-panel" hidden>
+  <section class="panel">
+    <h2>تکرارپذیری امتیازها</h2>
+    <p>در سلول اول دفترچهٔ جدید، <bdi>SCORE_REPEATS = 3</bdi> را تنظیم کنید. یک بسته را با اسکریپت جدید امتیازدهی اجرا کنید. فایل اول و خروجی‌های run2 و run3 را با هم انتخاب کنید. برای ادامه، همان بسته و اسکریپت را با ذخیره در Drive و بدون بارگذاری JSON اجرا کنید.</p>
+    <div class="actions"><button class="secondary" data-tab="results" data-result="gis">دریافت دفترچه و اسکریپت</button>
+      <input type="file" multiple accept=".json" id="repeat-input" aria-label="دو یا سه فایل اجرای مستقل"></div>
+    <div id="repeat-output" aria-live="polite"></div>
+  </section>
+  <section class="panel">
+    <h2>نشانه‌های مشکلات مسیر در متن فارسی</h2>
+    <p>پس از باز کردن فایل توصیف مدل، جمله‌های مرتبط با هر مشکل را بازبینی کنید. جستجوی واژگانی ممکن است جملهٔ منفی یا مبهم را هم بیابد. برای تأیید هر مورد عکس اصلی را بررسی کنید.</p>
+    <div class="actions"><button class="secondary" data-tab="results" data-result="descriptions">باز کردن توصیف‌ها</button>
+      <button class="secondary" id="issues-download" disabled>نشانه‌ها (GeoJSON)</button></div>
+    <div id="issues-output"></div>
+  </section>
+  <section class="panel">
+    <h2>سبزینگی قابل مشاهده در تصویر</h2>
+    <p>سهم پیکسل‌های طبقهٔ پوشش گیاهی را با امتیاز سبزینگی هر مدل مقایسه کنید. این شاخص برآورد مدل تفکیک تصویر است. پیش از تفسیر روی نمونه‌های تهران کنترلش کنید.</p>
+    <details class="explain"><summary>اجرای اختیاری SegFormer در Colab</summary>
+      <p>در یک دفترچهٔ جداگانه، اسکریپت و همان بستهٔ امتیازدهی پایلوت را بارگذاری کنید. نام بسته را به pilot.zip تغییر دهید. این دستورات مدل را دریافت می‌کنند و فایل greenery.json را می‌سازند.</p>
+      <pre dir="ltr">!pip install -q transformers torch pillow
+!python run_greenery.py pilot.zip
+from google.colab import files
+files.download('greenery.json')</pre>
+      <a class="button secondary" href="/static/research/run_greenery.py?v={{ asset_versions['research/run_greenery.py'] }}" download>دریافت اسکریپت سبزینگی</a>
+    </details>
+    <form id="green-form" class="line-controls"><label>امتیازهای پایلوت<input type="file" id="green-pilot" accept=".json" required></label>
+      <label>خروجی سبزینگی<input type="file" id="green-file" accept=".json" required></label>
+      <button class="primary" type="submit">محاسبهٔ همبستگی</button></form>
+    <div id="green-output" aria-live="polite"></div>
+  </section>
+</section>

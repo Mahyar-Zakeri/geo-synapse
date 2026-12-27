@@ -90,10 +90,10 @@ def main():
                 page.locator('[data-tab=collection]').first.click()
                 preview.click()
                 review=page.locator('#review-form')
-                assert review.locator('[name=dataset_split]').count() == 0
+                assert review.locator('#review-split').input_value() == 'pilot'
                 review.locator('input[value=REJECTED]').check()
                 review.locator('[name=rejection_reason]').select_option(index=1)
-                review.locator('[type=submit]').click()
+                review.locator('button.primary[type=submit]').click()
                 page.wait_for_function("!document.querySelector('#review-dialog').open")
                 page.locator('#point-inspector .preview-card').filter(has_text='ردشده').wait_for()
                 assert '۱ ردشده' in page.locator('#points-body').inner_text()
@@ -109,7 +109,7 @@ def main():
                 for field in ('sidewalk_visible','location_verified','privacy_checked','rights_confirmed'):
                     review.locator(f'[name={field}]').check()
                 review.locator('[name=notes]').fill('کنترل صحت گردش کار در محیط موقت')
-                review.locator('[type=submit]').click()
+                review.locator('button.primary[type=submit]').click()
                 page.wait_for_function("!document.querySelector('#review-dialog').open")
                 page.locator('[data-tab=images]').first.click()
                 page.locator('#image-grid .btn-card-review-action').click()
@@ -118,12 +118,14 @@ def main():
                 assert page.locator('#image-grid [data-evaluate]').count() == 0
                 assert not app.state.collection.repo.evaluations()
                 page.screenshot(path=str(artifacts/'image-review-persian.png'),full_page=False)
-                # Older validation cohorts are still available without a split control in the UI.
+                # Choose validation before freezing the cohort, via the collection UI.
                 assert service.repo.image(fixture['image_id'])['dataset_split']=='pilot'
-                requests.post(base+'/api/images/'+fixture['image_id']+'/review',json=dict(status='ACCEPTED',
-                    sidewalk_visible=True,location_verified=True,privacy_checked=True,rights_confirmed=True,
-                    dataset_split='validation')).raise_for_status()
-                page.locator('#refresh').click()
+                page.locator('[data-tab=collection]').first.click()
+                preview.click()
+                review.locator('#review-split').select_option('validation')
+                review.locator('button.primary[type=submit]').click()
+                page.wait_for_function("!document.querySelector('#review-dialog').open")
+                page.locator('[data-tab=images]').first.click()
                 page.wait_for_function("state.images[0].dataset_split === 'validation'")
                 page.locator('#images [data-tab=results]').click()
                 page.locator('.result-switch [aria-controls=human]').click()
@@ -230,6 +232,31 @@ def main():
                 assert 'سقف طول پاسخ' in slot_2b.locator('.point-result-error').inner_text()
                 assert slot_8b.locator('.point-result-card img').count() == 2
                 assert page.locator('#point-text-result-point').input_value() == point['point_id']
+                page.locator('.sidebar [data-tab=lab]').click()
+                page.locator('#repeat-input').set_input_files([
+                    dict(name=f'run{num}.json', mimeType='application/json',
+                         buffer=json.dumps(dict(comparison, run_id=str(num))).encode()) for num in (1,2)])
+                page.locator('#repeat-output table').wait_for(timeout=5000)
+                assert page.locator('#repeat-output tbody tr').count()==6
+                page.locator('.sidebar [data-tab=network]').click()
+                a = [point['longitude'],point['latitude']]
+                data = {'type':'FeatureCollection','features':[
+                    {'type':'Feature','properties':{'entrance_id':'E1'},'geometry':{'type':'Point','coordinates':a}},
+                    {'type':'Feature','properties':{'segment_id':'S1'},'geometry':{'type':'LineString',
+                         'coordinates':[a,[a[0]+.001,a[1]]]}}]}
+                page.locator('#network-input').set_input_files(dict(
+                    name='walk.geojson',mimeType='application/json',buffer=json.dumps(data).encode()))
+                page.locator('#network-form button.primary').click()
+                page.locator('#assignments summary').click(timeout=5000)
+                page.locator('#assign-segment').select_option('S1')
+                assert page.locator('#network-download').is_disabled()
+                page.locator('#assign-apply').click()
+                with page.expect_download() as download:
+                    page.locator('#network-download').click(timeout=5000)
+                exported=json.loads(download.value.path().read_text(encoding='utf-8'))
+                assert exported['features'][1]['properties']['image_ids']==[fixture['image_id']]
+                assert len(service.registry.points(point['station_id']))==1
+                page.locator('.sidebar [data-tab=results]').click()
                 page.locator('.result-switch [aria-controls=human]').click()
                 page.locator('#saved-experiments > summary').click()
                 page.wait_for_selector('#group-metrics tr')
@@ -333,7 +360,7 @@ def main():
                 assert page.locator('#point-inspector [data-review]').count()==0
                 assert not errors,errors
                 browser.close()
-                result={'status':'passed','checks':['RTL desktop','vendored Leaflet without external requests','metro and BRT popup themes','Valiasr Metro default and 100 m map radius','temporary previews and three selected views for new and existing points','station deletion, cancel, empty state and creation','collection review and approved-only gallery','read-only gallery preview','disabled AI saves no results','point prompt and ZIP handoff','empty validation is null','spatial data insufficient','human survey submission','mobile width','no JavaScript errors'],'screenshots':3}
+                result={'status':'passed','checks':['RTL desktop','vendored Leaflet without external requests','metro and BRT popup themes','Valiasr Metro default and 100 m map radius','temporary previews and three selected views for new and existing points','station deletion, cancel, empty state and creation','collection review and approved-only gallery','read-only gallery preview','disabled AI saves no results','point prompt and ZIP handoff','empty validation is null','spatial data insufficient','human survey submission','mobile width','network preview and assignment export','repeatability analysis','no JavaScript errors'],'screenshots':3}
                 (artifacts/'browser-report.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
                 print(json.dumps(result,ensure_ascii=False))
         finally:

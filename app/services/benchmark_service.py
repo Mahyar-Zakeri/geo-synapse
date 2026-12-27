@@ -3,6 +3,7 @@ import hashlib
 import json
 from collections import defaultdict
 from statistics import mean, median
+import numpy as np
 from tempfile import SpooledTemporaryFile
 from zipfile import ZipFile
 
@@ -69,6 +70,8 @@ def build_benchmark_bundle(service, station_id, split='validation'):
     images = sorted((image for image in station_images if eligible(image, split)),
                     key=lambda image: (image['point_id'], image['azimuth_heading'], image['image_id']))
     if not images:
+        if split == 'main':
+            raise ValueError('هنوز عکسی در گروه مطالعهٔ اصلی تأیید نشده است.')
         if split == 'pilot':
             raise ValueError('برای این ایستگاه عکس تأییدشده با برچسب پایلوت وجود ندارد.')
         raise ValueError('ابتدا تصاویر مستقل را در کنترل کیفیت تأیید و در گروه «اعتبارسنجی مدل» ثبت کنید.')
@@ -76,8 +79,9 @@ def build_benchmark_bundle(service, station_id, split='validation'):
         check_validation_independence(service, station_id, station_images, images)
     manifest = dict(version=1, station_id=station_id, models=list(MODELS), prompts=PROMPTS,
                     schema=MODEL_SCHEMA, options={**OLLAMA_OPTIONS, 'temperature': 0}, images=[])
-    if split == 'pilot':
+    if split in ('main','pilot'):
         manifest['dataset_split'] = split
+    if split == 'pilot':
         manifest['coverage'] = pilot_coverage(service, station_id, images)
     archive = SpooledTemporaryFile(max_size=8 * 1024 * 1024)
     try:
@@ -127,7 +131,7 @@ def benchmark_report(service, station_id, submission, split='validation'):
         raise ValueError('شناسهٔ بسته در فایل وجود ندارد.')
     manifest = service.repo.validation_cohort(station_id, cohort_id)
     if manifest.get('dataset_split', 'validation') != split:
-        raise ValueError('فایل امتیاز را در بخش مربوط به خودش باز کنید (پایلوت مکانی یا اعتبارسنجی).')
+        raise ValueError('فایل امتیاز را در بخش مربوط به خودش باز کنید (پایلوت، مطالعهٔ اصلی یا اعتبارسنجی).')
     frozen = {image['image_id']: image for image in manifest['images']}
     current = {image['image_id']: image for image in service.images(station_id) if eligible(image, split)}
     for iid, image in frozen.items():
@@ -155,6 +159,8 @@ def benchmark_report(service, station_id, submission, split='validation'):
                     cells.setdefault((model, level), {})[iid] = EvaluationOutput.model_validate(record).model_dump()
                 except ValueError:
                     raise ValueError(f'قالب امتیاز برای {iid}، مدل {model} و پرامپت {level} معتبر نیست.') from None
+    if split == 'main':
+        return dict(cohort_id=cohort_id, identities=identities, manifest=manifest, scores=predictions)
     if split == 'pilot':
         return dict(cohort_id=cohort_id, identities=identities, manifest=manifest,
                     scores=predictions, errors=submission.get('errors', {}),
@@ -274,7 +280,28 @@ def compare_indicator(frozen, models, cells, human, key):
                     point=metrics(point_reference, point_scores), point_scores=dict(zip(points, point_scores)),
                     four_views=metrics(four_reference, four_scores), omit_heading=omission)
 
-    return dict(common_image_ids=common, reference_images=len(reference), human_median_scores=reference,
+    # Keep all directions of one point together during paired resampling.
+    intervals = {}
+    for model in models:
+        by_cluster = defaultdict(list)
+        for iid in common:
+            image = frozen[iid]
+            expert = abs(scores[model,'EXPERT'][iid] - reference[iid])
+            base = abs(scores[model,'BASE'][iid] - reference[iid])
+            by_cluster[image['point_id']].append(expert - base)
+        groups = list(by_cluster.values())
+        interval = None
+        if len(groups) >= 5:
+            rng = np.random.default_rng(42)
+            sums, sizes = np.array([(sum(g),len(g)) for g in groups]).T
+            changes = []
+            for _ in range(20):
+                sample = rng.integers(len(groups), size=(50, len(groups)))
+                changes.extend(sums[sample].sum(axis=1) / sizes[sample].sum(axis=1))
+            interval = np.percentile(changes, [2.5,97.5]).tolist()
+        intervals[model] = dict(points=len(groups), expert_minus_base_mae_ci95=interval,
+                                resamples=1000 if interval else 0, seed=42)
+    return dict(common_image_ids=common, paired_bootstrap=intervals, reference_images=len(reference), human_median_scores=reference,
         human_point_scores=dict(zip(points, point_reference)),
         ordinal_alpha=calculate_ordinal_krippendorff_alpha(list(zip(*ratings.values()))),
         images_eligible=len(frozen), points_with_one_view=sum(len(directions) == 1 for directions in by_point.values()),

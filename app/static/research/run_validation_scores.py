@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import time
+from uuid import uuid4
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -57,7 +58,7 @@ def run(bundle, output):
             raise ValueError('Unsupported validation bundle.')
         models = manifest['models']
         identity = dict(version=1, cohort_id=digest(raw), identities=identities(models))
-        document = {**identity, 'predictions': {model: {} for model in models}, 'errors': {}}
+        document = {**identity, 'run_id': uuid4().hex, 'seconds': {}, 'predictions': {model: {} for model in models}, 'errors': {}}
         if output.exists():
             saved = json.loads(output.read_text(encoding='utf-8'))
             if any(saved.get(key) != value for key, value in identity.items()):
@@ -83,7 +84,9 @@ def run(bundle, output):
                     key = f'{model}/{iid}/{level}'
                     print(key, flush=True)
                     try:
+                        started = time.perf_counter()
                         predictions[level] = evaluate(model, prompt, image, manifest)
+                        document.setdefault('seconds', {})[key] = round(time.perf_counter()-started, 3)
                     except (requests.ConnectionError, requests.Timeout) as error:
                         document['errors'][key] = type(error).__name__
                         save()
@@ -105,5 +108,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bundle', type=Path)
     parser.add_argument('--output', type=Path, default=Path('validation-scores.json'))
+    parser.add_argument('--repeats', type=int, choices=(1,2,3), default=1)
     args = parser.parse_args()
-    run(args.bundle, args.output)
+    for repeat in range(1, args.repeats + 1):
+        path = args.output if repeat == 1 else args.output.with_name(f'{args.output.stem}-run{repeat}.json')
+        run(args.bundle, path)

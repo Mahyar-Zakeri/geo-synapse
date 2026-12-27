@@ -13,6 +13,7 @@ from app.services.point_text_service import POINT_TEXT_PROMPTS, POINT_TEXT_RULES
 from app.services.remote_imagery_service import ProviderError
 from app.prompts.rubrics import INDICES_METADATA
 from app.api.routes import router
+from app.api.research import router as research_router
 
 BASE = Path(__file__).resolve().parent
 
@@ -30,7 +31,8 @@ def create_app(config=settings):
     templates = Jinja2Templates(directory=BASE/'templates')
     asset_versions = {
         name: sha256((BASE / 'static' / name).read_bytes()).hexdigest()[:12]
-        for name in ('styles.css', 'dashboard.js', 'research/point-text-colab.ipynb',
+        for name in ('styles.css', 'dashboard.js', 'theme.js', 'survey.js', 'workspace.css', 'workspace.js',
+                     'research/run_greenery.py', 'research/point-text-colab.ipynb',
                      'research/run_point_text.py', 'research/run_validation_scores.py')
     }
 
@@ -59,9 +61,10 @@ def create_app(config=settings):
 
     @app.get('/survey',response_class=HTMLResponse)
     def survey(request: Request):
-        return templates.TemplateResponse(request=request,name='survey.html',context={'indices':INDICES_METADATA})
+        return templates.TemplateResponse(request=request,name='survey.html',context={'indices':INDICES_METADATA, 'asset_versions':asset_versions})
 
     app.include_router(router)
+    app.include_router(research_router)
     return app
 
 

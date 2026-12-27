@@ -32,8 +32,17 @@ let submitting=false;
 let loadSequence=0;
 function notice(message,error=false){const el=$('#notice');el.textContent=message;el.hidden=false;el.classList.toggle('error',error);}
 async function api(path,options={}){const r=await fetch(path,options);const d=await r.json();if(!r.ok)throw new Error(typeof d.detail==='string'?d.detail:'ورودی فرم معتبر نیست.');return d;}
+function updateProgress(){
+  const count=[...document.querySelectorAll('#survey-ratings select')].filter(el=>el.value).length;
+  $('#rating-progress').value=count;
+  $('#rating-count').textContent=count.toLocaleString('fa-IR')+' از ۱۱ امتیاز';
+}
+$('#survey-form').addEventListener('change',updateProgress);
 function showImage(){
   const image=images.find(i=>i.image_id===$('#survey-image').value);
+  $('#survey-ratings').hidden=!image;
+  $('#survey-ratings').disabled=!image;
+  updateProgress();
   $('#scene').hidden=!image;
   $('#scene-empty').hidden=!!image;
   $('#submit-survey').disabled=!image || submitting;
@@ -49,9 +58,10 @@ async function loadImages(){
   const station=$('#station').value;
   const select=$('#survey-image');
   images=[];
+  $('#scene-empty').textContent='این ایستگاه هنوز تصویری در مجموعهٔ اعتبارسنجی ندارد.';
   select.replaceChildren();
-  showImage();
   clearRatings();
+  showImage();
   if(!station) return;
   const params=new URLSearchParams(location.search);
   const cohort=params.get('cohort_id');
@@ -80,8 +90,14 @@ $('#survey-form').addEventListener('submit',async e=>{
     notice('ارزیابی شما ثبت شد. برای تصویر بعدی از همان کد ناشناس استفاده کنید.');
     // Retain the rater's anonymous code, group and consent; clear image-specific answers.
     clearRatings();
-    const index=$('#survey-image').selectedIndex;
-    if(index+1<images.length){$('#survey-image').selectedIndex=index+1;showImage();}
+    const picker=$('#survey-image');
+    const index=picker.selectedIndex;
+    picker.remove(index);
+    if(picker.length) picker.selectedIndex=index % picker.length;
+    else {
+      $('#scene-empty').textContent='همهٔ تصاویر این نوبت ارزیابی شدند.';
+      notice('آخرین ارزیابی ثبت شد. سپاس از مشارکت شما.');
+    }
     window.scrollTo({top:0,behavior:'smooth'});
   }catch(error){notice(error.message,true);}finally{
     submitting=false;
@@ -93,7 +109,7 @@ $('#survey-form').addEventListener('submit',async e=>{
 (async()=>{
   initTheme();
   try {
-    const data=await api('/api/stations');
+    const data=await api('/api/stations?include_summary=false');
     for(const station of data.stations.filter(s=>!s.archived)) {
       $('#station').add(new Option(station.station_name_fa,station.station_id));
     }

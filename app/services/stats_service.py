@@ -20,7 +20,8 @@ def calculate_quadratic_weighted_kappa(y_true, y_pred):
     if len(pairs) < 2:
         return None
     observed = sum((a-b)**2 for a, b in pairs) / len(pairs)
-    expected = sum((a-b)**2 for a, _ in pairs for _, b in pairs) / len(pairs)**2
+    left, right = (Counter(column) for column in zip(*pairs))
+    expected = sum((a-b)**2 * n * m for a,n in left.items() for b,m in right.items()) / len(pairs)**2
     return 1 - observed / expected if expected else None
 
 
@@ -99,6 +100,8 @@ def validation_report(images, evaluations, experiment_id=None):
             return record.get(key)
         value = record.get(key, {})
         return value.get('score') if value.get('is_judgeable') else None
+    counts = Counter(r['evaluator_type'] for rows in by_image.values() for r in rows)
+    report['rating_counts'] = {g: counts[g] for g in ('URBAN_EXPERT','CITIZEN')}
     report['human_overall_spearman'] = {}
     for group in ('URBAN_EXPERT', 'CITIZEN'):
         humans_by_image = {
