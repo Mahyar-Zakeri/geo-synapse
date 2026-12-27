@@ -169,6 +169,8 @@ def _scenario(network, distances, offsets, intervals, radius, metadata):
                     weighted += length * quality
                 properties = dict(metadata, radius_m=radius, segment_id=edge.segment_id,
                                   sidewalk=edge.sidewalk, route_id=edge.route_id,
+                                  start_node=edge.from_node if start == 0 else None,
+                                  end_node=edge.to_node if end == marks[-1] else None,
                                   street_name=edge.street_name, start_m=start, end_m=end, length_m=length,
                                   valid_views=len(values), score=quality)
                 geometry = dict(type='LineString', coordinates=_line(edge.vertices, marks, start, end))
