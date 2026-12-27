@@ -28,13 +28,14 @@ def review_response(record):
 
 def review_cells(cells):
     counts, entries = Counter(), []
-    total = 0
+    total = missing_overall = 0
     for (model, level), images in sorted(cells.items()):
         for iid, record in sorted(images.items()):
             total += 1
+            missing_overall += record['overall_quality'] is None
             check = review_response(record)
             if check['flags']:
                 counts.update(check['flags'])
                 entries.append(dict(model=model, level=level, image_id=iid, **check))
     return dict(protocol='response-review-v1', reviewed=total, flagged=len(entries),
-                counts=dict(counts), entries=entries, automatic_exclusions=0)
+                missing_overall=missing_overall, counts=dict(counts), entries=entries, automatic_exclusions=0)

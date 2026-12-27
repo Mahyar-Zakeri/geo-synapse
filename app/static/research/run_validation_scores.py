@@ -1,4 +1,4 @@
-"""Score the fixed pilot or validation ZIP on both Ollama models in this runtime."""
+"""Score a frozen pilot, validation or main study ZIP on both Ollama models in this runtime."""
 import argparse
 import base64
 import hashlib
@@ -80,6 +80,8 @@ def run(bundle, output, *, repeat=None, expected_identity=None):
                 if previous.get('status') != 'running':
                     raise ValueError('Invalidated checkpoint. Use a fresh directory.')
             document = saved
+            if repeat is None and 'identity_check' not in saved and any(saved['predictions'].values()):
+                document['resumed_legacy'] = True
         elif repeat is not None:
             document['retest'] = {'pass': repeat, 'run_id': uuid4().hex, 'status': 'running',
                                   'started_at': datetime.now(timezone.utc).isoformat()}

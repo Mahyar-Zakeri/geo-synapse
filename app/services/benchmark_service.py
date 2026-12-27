@@ -250,10 +250,13 @@ def benchmark_report(service, station_id, submission, split='validation'):
             raise ValueError('یکی از تصاویر ثابت تغییر کرده یا از گروه داده خارج شده است. وضعیت آن را در کنترل کیفیت بررسی کنید.')
     cells = validated_cells(submission, manifest, frozen)
     identities, predictions = submission['identities'], submission['predictions']
+    # An old file can be read, but a missing end-of-run check cannot be inferred.
+    end_check = ('legacy_unknown' if submission.get('resumed_legacy') or
+                 ('identity_check' not in submission and 'retest' not in submission) else 'verified')
     if split in ('pilot', 'main'):
         service.repo.check_split(station_id, split, list(frozen.values()))
         return dict(cohort_id=cohort_id, dataset_split=split, identities=identities, manifest=manifest,
-                    response_review=review_cells(cells),
+                    identity_check=end_check, response_review=review_cells(cells),
                     scores=predictions, errors=submission.get('errors', {}),
                     completed=sum(len(records) for records in cells.values()),
                     indicators={key: pilot_indicator(frozen, cells, key) for key in (*INDICES_METADATA, 'overall_quality')})
@@ -262,7 +265,7 @@ def benchmark_report(service, station_id, submission, split='validation'):
     progress = panel_progress(cohort_id, frozen, human)
     return {
         'cohort_id': cohort_id, 'manifest': manifest, 'identities': identities,
-        'panel_status': progress, 'response_review': review_cells(cells),
+        'panel_status': progress, 'identity_check': end_check, 'response_review': review_cells(cells),
         'human_complete_images': {group: g['complete_images'] for group, g in progress['groups'].items()},
         'scores': predictions,
         'errors': submission.get('errors', {}),

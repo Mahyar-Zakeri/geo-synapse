@@ -104,6 +104,22 @@ class IntegrityTests(unittest.TestCase):
         self.assertEqual(self.evaluate.call_count, 6)
         self.assert_rejected('invalid')
 
+    def test_legacy_batch_is_readable_but_cannot_gain_retroactive_verification(self):
+        self.setup_runner(self.identity)
+        saved = runner.run(self.bundle, self.output)
+        result = self.client.post(self.compare, json=saved).json()
+        self.assertEqual(result['identity_check'], 'verified')
+        self.assertEqual(result['response_review']['missing_overall'], 0)
+        saved = json.loads(self.output.read_bytes())
+        saved.pop('identity_check')
+        next(iter(saved['predictions'].values()))[self.iid]['BASE']['overall_quality'] = None
+        self.output.write_text(json.dumps(saved))
+        for document in (saved, runner.run(self.bundle, self.output)):
+            result = self.client.post(self.compare, json=document).json()
+            self.assertEqual(result['identity_check'], 'legacy_unknown')
+            self.assertEqual(result['response_review']['missing_overall'], 1)
+        self.assertEqual(self.evaluate.call_count, 6)
+
     def test_outage_after_last_response_requires_verification_and_allows_resume(self):
         self.setup_runner(requests.Timeout('offline'))
         with self.assertRaises(requests.Timeout):

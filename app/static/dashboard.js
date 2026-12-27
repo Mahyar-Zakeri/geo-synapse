@@ -1611,9 +1611,12 @@ $('#panel-refresh').addEventListener('click', event => busy(event.currentTarget,
 
 function responseWarnings(report) {
   const qc = report.response_review;
-  if (!qc?.flagged) return '';
+  let notice = report.identity_check === 'legacy_unknown'
+    ? ' · بررسی پایان اجرای مدل در فایل پیشین ثبت نشده است.' : '';
+  if (qc?.missing_overall) notice += ` · ${fa(qc.missing_overall)} پاسخ بدون نمرهٔ کلی است.`;
+  if (!qc?.flagged) return notice;
   const counts = qc.counts;
-  return ` · ${fa(qc.flagged)} پاسخ نیازمند بازبینی است. امتیاز یکنواخت ${fa(counts.uniform_all_indices || 0)}، دلیل تکراری ${fa(counts.repeated_reason || 0)} و زبان نامطمئن ${fa(counts.check_language || 0)}. جزئیات در بخش response_review گزارش است. هیچ پاسخی خودکار حذف نشد.`;
+  return notice + ` · ${fa(qc.flagged)} پاسخ نیازمند بازبینی است. امتیاز یکنواخت ${fa(counts.uniform_all_indices || 0)}، دلیل تکراری ${fa(counts.repeated_reason || 0)} و زبان نامطمئن ${fa(counts.check_language || 0)}. جزئیات در بخش response_review گزارش است. هیچ پاسخی خودکار حذف نشد.`;
 }
 
 function renderBenchmark() {
