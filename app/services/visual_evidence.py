@@ -102,7 +102,19 @@ def mask_report(directory, vegetation, ignore):
                                      gvi_percent=100 * green / valid if valid else None)
     if not images:
         raise ValueError('No .png masks found in the input directory.')
-    return dict(vegetation_ids=sorted(vegetation), ignore_ids=sorted(ignore), images=images)
+    report = dict(vegetation_ids=sorted(vegetation), ignore_ids=sorted(ignore), images=images)
+    provenance = directory / 'provenance.json'
+    if provenance.exists():
+        manifest = json.loads(provenance.read_text(encoding='utf-8'))
+        if (manifest['version'] != 1 or not manifest['cohort_id']
+                or images.keys() != manifest['images'].keys()
+                or any(mask['mask_sha256'] != manifest['images'][iid]['mask_sha256']
+                       for iid, mask in images.items())):
+            raise ValueError('Mask set differs from segmentation provenance.')
+        if max(vegetation) >= len(manifest['model']['labels']):
+            raise ValueError('Vegetation class is not in the recorded model labels.')
+        report.update(cohort_id=manifest['cohort_id'], model_sha256=manifest['model']['sha256'])
+    return report
 
 
 def greenery_associations(images, scores):
@@ -154,6 +166,8 @@ def main(argv=None):
             report = mask_report(args.directory, args.vegetation, args.ignore)
             if args.scores:
                 scores = json.loads(args.scores.read_text(encoding='utf-8'))
+                if 'cohort_id' in report and report['cohort_id'] != scores['cohort_id']:
+                    raise ValueError('Different cohorts for segmentation and scoring.')
                 report['greenery'] = greenery_associations(report['images'], scores)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, Image.DecompressionBombError) as error:
         parser.error(f'Invalid evidence input: {error}')
