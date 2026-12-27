@@ -5,6 +5,8 @@ import json
 import math
 import re
 import sqlite3
+from functools import lru_cache
+from zipfile import ZIP_DEFLATED, ZipFile
 from typing import Optional
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
@@ -31,6 +33,32 @@ from app.prompts.rubrics import INDICES_METADATA
 from app.repository import PanelConflict, now
 
 router = APIRouter(prefix='/api')
+
+
+@lru_cache(maxsize=1)
+def _public_teatr():
+    """Only the fixed, attributed OSM snapshot. Never include workspace records."""
+    from app.services.teatr_audit import SNAPSHOT, documents
+    files, html = documents()
+    stream = io.BytesIO()
+    with ZipFile(stream, 'w', compression=ZIP_DEFLATED) as z:
+        for name, data in files.items():
+            z.writestr(name, json.dumps(data, ensure_ascii=False, allow_nan=False))
+        z.writestr('report.html', html)
+        z.writestr('README.md', SNAPSHOT.with_name('README.md').read_bytes())
+        z.writestr('teatr.xml', SNAPSHOT.read_bytes())
+    return html, stream.getvalue()
+
+
+@router.get('/open-data/teatr/map', response_class=Response)
+def public_teatr_map():
+    return Response(_public_teatr()[0], media_type='text/html')
+
+
+@router.get('/open-data/teatr/layers', response_class=Response)
+def public_teatr_layers():
+    return Response(_public_teatr()[1], media_type='application/zip', headers={
+        'Content-Disposition': 'attachment; filename="teatr-open-walks.zip"'})
 
 
 @router.get('/rubrics')

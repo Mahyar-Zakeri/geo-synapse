@@ -130,6 +130,21 @@ def main():
                 page.wait_for_function("state.images[0].dataset_split === 'validation'")
                 page.locator('[data-tab=images]').first.click()
                 page.locator('#images [data-tab=results]').click()
+                page.locator('.result-switch [aria-controls=gis]').click()
+                with page.expect_download() as map_zip:
+                    page.locator('#open-walks-download').click()
+                with ZipFile(map_zip.value.path()) as z:
+                    assert len(json.loads(z.read('targets.geojson'))['features']) == 112
+                    assert z.testzip() is None
+                    assert not any(name.endswith('.jpg') for name in z.namelist())
+                with page.expect_popup() as opened:
+                    page.locator('#open-walks-map').click()
+                public = opened.value
+                public.wait_for_selector('svg')
+                assert public.locator('svg').count() == 3
+                public.set_viewport_size({'width':360,'height':800})
+                assert public.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+                public.close()
                 page.locator('.result-switch [aria-controls=human]').click()
                 with page.expect_download() as downloaded:
                     page.locator('#benchmark-bundle').click()
@@ -138,6 +153,8 @@ def main():
                 fixed = json.loads(raw)
                 cohort_id = sha256(raw).hexdigest()
                 assert cohort_id in page.locator('#benchmark-survey').get_attribute('href')
+                page.locator('#panel-refresh').click()
+                page.wait_for_function("document.querySelector('#panel-counts').textContent.includes('شهروندان ۳')")
                 comparison = {'version': 1, 'cohort_id': cohort_id,
                     'identities': {model: {'digest': model, 'runtime': 'fixture'} for model in fixed['models']},
                     'predictions': {model: {} for model in fixed['models']}}
@@ -365,7 +382,7 @@ def main():
                 assert not entry['review']['sidewalk_visible']
                 assert not errors,errors
                 browser.close()
-                result={'status':'passed','checks':['field photo and observed absence','cohort selection and prompt effects','RTL desktop','vendored Leaflet without external requests','metro and BRT popup themes','Valiasr Metro default and 100 m map radius','temporary previews and three selected views for new and existing points','station deletion, cancel, empty state and creation','collection review and approved-only gallery','read-only gallery preview','disabled AI saves no results','point prompt and ZIP handoff','empty validation is null','spatial data insufficient','human survey submission','mobile width','no JavaScript errors'],'screenshots':3}
+                result={'status':'passed','checks':['public GIS map and QGIS archive','remaining human panel forms','field photo and observed absence','cohort selection and prompt effects','RTL desktop','vendored Leaflet without external requests','metro and BRT popup themes','Valiasr Metro default and 100 m map radius','temporary previews and three selected views for new and existing points','station deletion, cancel, empty state and creation','collection review and approved-only gallery','read-only gallery preview','disabled AI saves no results','point prompt and ZIP handoff','empty validation is null','spatial data insufficient','human survey submission','mobile width','no JavaScript errors'],'screenshots':3}
                 (artifacts/'browser-report.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
                 print(json.dumps(result,ensure_ascii=False))
         finally:

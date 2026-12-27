@@ -290,6 +290,10 @@
             <input id="benchmark-file" type="file" accept=".json,application/json" hidden>
             <button id="benchmark-export" type="button" class="secondary" disabled>دانلود گزارش مقایسه</button>
           </div>
+          <div id="panel-progress" class="actions" hidden>
+            <button id="panel-refresh" type="button" class="secondary">به‌روزرسانی تعداد فرم‌ها</button>
+            <p id="panel-counts" role="status" aria-live="polite"></p>
+          </div>
           <p id="benchmark-status" class="hint" role="status">دفترچه با تنظیم خودکار، نوع بسته را تشخیص می‌دهد.</p>
           <div id="benchmark-results" hidden>
             <label>شاخص
@@ -367,6 +371,18 @@
         </details>
         </div>
         <div id="gis">
+        <section class="panel" aria-labelledby="open-walks-title">
+          <div class="panel-heading">
+            <div>
+              <h2 id="open-walks-title">نمونهٔ باز تئاتر شهر</h2>
+              <p>شبکهٔ ثبت‌شده در OpenStreetMap با هفت ورودی متصل و ۱۱۲ نقطهٔ پیشنهادی برای بازدید. این نقشه مستقل از ایستگاه انتخابی است و امتیاز میدانی ندارد.</p>
+            </div>
+            <div class="actions">
+              <a class="button secondary" id="open-walks-map" href="/api/open-data/teatr/map" target="_blank" rel="noopener">مشاهدهٔ نقشه</a>
+              <a class="button secondary" id="open-walks-download" href="/api/open-data/teatr/layers" download>لایه‌های QGIS</a>
+            </div>
+          </div>
+        </section>
         <section class="panel">
           <div class="panel-heading">
             <div>

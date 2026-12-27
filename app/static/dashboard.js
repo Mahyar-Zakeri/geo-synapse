@@ -1570,7 +1570,30 @@ function setBenchmarkSurvey(station, cohort) {
   const link = $('#benchmark-survey');
   link.href = `/survey?${new URLSearchParams({station, cohort_id: cohort})}`;
   link.hidden = false;
+  $('#panel-progress').hidden = false;
+  $('#panel-progress').dataset.cohort = cohort;
+  refreshPanel();
 }
+
+let panelRequest = 0;
+async function refreshPanel() {
+  const request = ++panelRequest;
+  const station = state.stationId;
+  const panel = $('#panel-progress');
+  const cohort = panel.dataset.cohort;
+  const counts = $('#panel-counts');
+  counts.textContent = 'در حال بررسی فرم‌های این مجموعه…';
+  try {
+    const response = await fetch(`/api/stations/${encodeURIComponent(station)}/panel-status?${new URLSearchParams({cohort_id: cohort})}`, {cache: 'no-store'});
+    const report = await response.json();
+    if (request !== panelRequest || station !== state.stationId) return;
+    if (!response.ok || report.cohort_id !== cohort) throw new Error(report.detail || 'وضعیت مجموعه معتبر نیست.');
+    counts.textContent = `فرم باقی‌مانده برای کارشناسان ${fa(report.groups.URBAN_EXPERT.remaining)} و برای شهروندان ${fa(report.groups.CITIZEN.remaining)} · ${fa(report.complete_images_both_groups)} از ${fa(report.image_count)} تصویر دارای هر شش فرم`;
+  } catch (error) {
+    if (request === panelRequest && station === state.stationId) counts.textContent = error.message;
+  }
+}
+$('#panel-refresh').addEventListener('click', event => busy(event.currentTarget, refreshPanel));
 
 function renderBenchmark() {
   $('#benchmark-results').hidden = !benchmark;
@@ -1626,7 +1649,7 @@ $('#benchmark-bundle').addEventListener('click', event => busy(event.currentTarg
   const cohort = await downloadScoringBundle('validation');
   if (!cohort) return;
   setBenchmarkSurvey(station, cohort);
-  $('#benchmark-status').textContent = 'مجموعه ثبت شد. فرم همین مجموعه را به ارزیابان بدهید و بسته را با اسکریپت امتیازدهی در کولب اجرا کنید.';
+  $('#benchmark-status').textContent = 'مجموعه ثبت شد. فرم همین مجموعه را به ارزیابان بدهید و بسته را با اسکریپت امتیازدهی به‌صورت محلی یا در کولب اجرا کنید.';
 }));
 $('#benchmark-open').addEventListener('click', () => $('#benchmark-file').click());
 $('#benchmark-file').addEventListener('change', async event => {
@@ -2186,6 +2209,9 @@ async function selectStation(sid) {
   benchmark = null;
   benchmarkRequest++;
   $('#benchmark-survey').hidden = true;
+  panelRequest++;
+  $('#panel-progress').hidden = true;
+  $('#panel-counts').textContent = '';
   $('#benchmark-status').textContent = 'دفترچه با تنظیم خودکار، نوع بسته را تشخیص می‌دهد.';
   renderBenchmark();
   state.setCenterMode = false;

@@ -102,7 +102,7 @@ def audit(snapshot=SNAPSHOT):
     return summary, layers, plan, dict(type='FeatureCollection', features=entrances), draft
 
 
-def export(directory):
+def documents():
     summary, layers, plan, entrances, draft = audit()
     files = {'summary.json': summary, 'entrances.geojson': entrances, 'targets.geojson': plan,
              'review-draft.json': draft, **{f'walk-{r}m.geojson': v for r, v in layers.items()}}
@@ -110,6 +110,11 @@ def export(directory):
         '<h1>تئاتر شهر · مسیرهای ثبت‌شده در نقشه</h1>'
         '<p>پیش‌نویس بازدید میدانی بر اساس دادهٔ آزاد OpenStreetMap. هفت ورودی در محاسبه هستند. '
         'اتصال سطحی ورودی شمال‌غربی مشخص نیست. مسیرها و تجهیزات روشنایی در محل بررسی نشده‌اند.</p>')
+    return files, html
+
+
+def export(directory):
+    files, html = documents()
     directory.mkdir(parents=True, exist_ok=False)
     for name, data in files.items():
         (directory / name).write_text(json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2), encoding='utf-8')
