@@ -293,7 +293,10 @@ def main():
                 assert page.locator('#station').is_disabled()
                 assert app.state.collection.repo.evaluations()[0]['cohort_id'] == cohort_id
                 page.goto(base,wait_until='networkidle')
-                page.set_viewport_size({'width':390,'height':844})
+                for width, height in [(901, 680), (900, 680), (360, 640), (390, 844)]:
+                    page.set_viewport_size({'width':width,'height':height})
+                    sticky = page.locator('.map-panel').evaluate("el => getComputedStyle(el).position === 'sticky'")
+                    assert sticky == (width > 900), f'Unexpected map behavior at {width}px'
                 page.wait_for_selector('#points-body tr[data-point]')
                 assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
                 page.screenshot(path=str(artifacts/'dashboard-persian-mobile.png'),full_page=True)
@@ -376,7 +379,14 @@ def main():
                 with patch('app.api.routes.capture_google_cardinal_directions') as provider:
                     page.evaluate("previewPoint(35.70001,51.40001)")
                     page.locator('#position-only').click()
-                    page.locator('#field-photo').click()
+                    field_photo = page.locator('#field-photo')
+                    field_photo.wait_for()
+                    field_photo.evaluate("el => el.scrollIntoView({block: 'center', behavior: 'instant'})")
+                    assert field_photo.evaluate("""el => {
+                        const rect = el.getBoundingClientRect();
+                        return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+                    }"""), 'Field photo action is covered by another element'
+                    field_photo.click()
                     provider.assert_not_called()
                 form = page.locator('#field-form')
                 form.locator('[name=file]').set_input_files(
@@ -422,7 +432,7 @@ def main():
                 assert page.locator('#gis-bundle').is_disabled()
                 assert not errors,errors
                 browser.close()
-                result={'status':'passed','checks':['main study separated from pilot','frozen form station binding','new cohort clears stale results','public GIS map and QGIS archive','remaining human panel forms','field photo and observed absence','cohort selection and prompt effects','RTL desktop','vendored Leaflet without external requests','metro and BRT popup themes','Valiasr Metro default and 100 m map radius','temporary previews and three selected views for new and existing points','station deletion, cancel, empty state and creation','collection review and approved-only gallery','read-only gallery preview','disabled AI saves no results','point prompt and ZIP handoff','empty validation is null','spatial data insufficient','human survey submission','mobile width','no JavaScript errors'],'screenshots':3}
+                result={'status':'passed','checks':['main study separated from pilot','frozen form station binding','new cohort clears stale results','public GIS map and QGIS archive','remaining human panel forms','field photo and observed absence','cohort selection and prompt effects','RTL desktop','vendored Leaflet without external requests','metro and BRT popup themes','Valiasr Metro default and 100 m map radius','temporary previews and three selected views for new and existing points','station deletion, cancel, empty state and creation','collection review and approved-only gallery','read-only gallery preview','disabled AI saves no results','point prompt and ZIP handoff','empty validation is null','spatial data insufficient','human survey submission','mobile width','single-column map clears the field photo action','no JavaScript errors'],'screenshots':3}
                 (artifacts/'browser-report.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
                 print(json.dumps(result,ensure_ascii=False))
         finally:
