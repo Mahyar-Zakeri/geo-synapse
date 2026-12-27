@@ -42,6 +42,7 @@ def _session(raw):
     try:
         import onnx
         import onnxruntime as ort
+        ort.disable_telemetry_events()
     except ImportError as error:
         raise ValueError('Install requirements-segmentation.txt to run local inference.') from error
     graph = onnx.load_model_from_string(raw)
