@@ -1,0 +1,47 @@
+<osm version="0.6" upload="never" copyright="© OpenStreetMap contributors" attribution="https://www.openstreetmap.org/copyright" license="https://opendatacommons.org/licenses/odbl/1-0/"><bounds minlat="35.6997049" minlon="51.3302760" maxlat="35.7037049" maxlon="51.3352760"/>
+<node id="1923605177" lat="35.6993170" lon="51.3303297"/>
+<node id="1923605184" lat="35.6998769" lon="51.3303077"/>
+<node id="1923605292" lat="35.6998729" lon="51.3301542"/>
+<node id="2192231157" lat="35.6998811" lon="51.3304701"/>
+<node id="3851266885" lat="35.7011317" lon="51.3336000"/>
+<node id="3870176576" lat="35.7011852" lon="51.3334550"/>
+<node id="4699612485" lat="35.7012371" lon="51.3334424"/>
+<node id="4965059521" lat="35.7013304" lon="51.3312220"><tag k="highway" v="bus_stop"/><tag k="ref" v="2804"/><tag k="name" v="شهید رحمانی"/></node>
+<node id="5211274175" lat="35.6993314" lon="51.3338788"/>
+<node id="5211274176" lat="35.7001194" lon="51.3336216"/>
+<node id="5270347720" lat="35.6999082" lon="51.3350240"/>
+<node id="5270359883" lat="35.6996732" lon="51.3352005"/>
+<node id="5270698656" lat="35.6999509" lon="51.3349818"/>
+<node id="6405288258" lat="35.6997888" lon="51.3351317"/>
+<node id="8880866248" lat="35.6997808" lon="51.3304740"/>
+<node id="10220262796" lat="35.7009650" lon="51.3334894"/>
+<node id="10255437430" lat="35.7007853" lon="51.3354791"/>
+<node id="10255437436" lat="35.7006138" lon="51.3352531"/>
+<node id="10255437437" lat="35.7004827" lon="51.3350985"/>
+<node id="10255437438" lat="35.7004017" lon="51.3350848"/>
+<node id="10255437439" lat="35.7002630" lon="51.3351644"/>
+<node id="10255437440" lat="35.7001941" lon="51.3352428"/>
+<node id="10255437441" lat="35.7006630" lon="51.3353179"/>
+<node id="10255437526" lat="35.6999076" lon="51.3348872"/>
+<node id="10255437527" lat="35.7000441" lon="51.3348989"/>
+<node id="10255437528" lat="35.7001936" lon="51.3349620"/>
+<node id="10255437529" lat="35.7003717" lon="51.3350207"/>
+<node id="10255437530" lat="35.7004462" lon="51.3350923"/>
+<node id="11261044837" lat="35.7019068" lon="51.3338768"><tag k="highway" v="bus_stop"/><tag k="name" v="ایستگاه اتوبوس قزوین ترمینال غرب تهران"/></node>
+<node id="11883236746" lat="35.7021772" lon="51.3314570"><tag k="highway" v="bus_stop"/><tag k="ref" v="3160"/><tag k="name" v="ترمینال غرب"/></node>
+<node id="11934772503" lat="35.7014320" lon="51.3344832"><tag k="highway" v="bus_stop"/><tag k="ref" v="2932"/><tag k="name" v="آزادی"/></node>
+<node id="14015617047" lat="35.7016436" lon="51.3331363"><tag k="highway" v="bus_stop"/><tag k="ref" v="3128"/><tag k="name" v="پایانه آزادی"/></node>
+<node id="14015617048" lat="35.7016101" lon="51.3331357"><tag k="highway" v="bus_stop"/><tag k="ref" v="2942"/><tag k="name" v="پایانه آزادی"/></node>
+<way id="182015778"><nd ref="1923605292"/><nd ref="1923605184"/><nd ref="2192231157"/><tag k="highway" v="steps"/></way>
+<way id="208969530"><nd ref="1923605184"/><nd ref="1923605177"/><tag k="highway" v="footway"/></way>
+<way id="476362441"><nd ref="3870176576"/><nd ref="4699612485"/><tag k="highway" v="footway"/></way>
+<way id="476362442"><nd ref="3870176576"/><nd ref="3851266885"/><tag k="highway" v="footway"/></way>
+<way id="538378563"><nd ref="5211274175"/><nd ref="5211274176"/><nd ref="10220262796"/><nd ref="3870176576"/><tag k="highway" v="footway"/></way>
+<way id="545298843"><nd ref="5270359883"/><nd ref="6405288258"/><tag k="highway" v="footway"/></way>
+<way id="701213177"><nd ref="6405288258"/><nd ref="5270347720"/><nd ref="5270698656"/><tag k="highway" v="footway"/></way>
+<way id="959852412"><nd ref="8880866248"/><nd ref="2192231157"/><tag k="highway" v="footway"/></way>
+<way id="1121200167"><nd ref="10255437430"/><nd ref="10255437441"/><nd ref="10255437436"/><nd ref="10255437437"/><nd ref="10255437530"/><nd ref="10255437438"/><nd ref="10255437439"/><nd ref="10255437440"/><tag k="highway" v="footway"/></way>
+<way id="1121200181"><nd ref="10255437526"/><nd ref="10255437527"/><nd ref="10255437528"/><nd ref="10255437529"/><nd ref="10255437530"/><tag k="highway" v="footway"/></way>
+<relation id="6696408"><tag k="route" v="bus"/><tag k="ref" v="101"/><member type="node" ref="14015617048" role="platform"/></relation>
+<relation id="12251695"><tag k="route" v="bus"/><tag k="ref" v="102"/><member type="node" ref="14015617047" role="platform"/></relation>
+</osm>

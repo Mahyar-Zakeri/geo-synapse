@@ -1,0 +1,48 @@
+<osm version="0.6" upload="never" copyright="© OpenStreetMap contributors" attribution="https://www.openstreetmap.org/copyright" license="https://opendatacommons.org/licenses/odbl/1-0/"><bounds minlat="35.6315785" minlon="51.3437122" maxlat="35.6355785" maxlon="51.3487122"/>
+<node id="2586782239" lat="35.6322809" lon="51.3436088"/>
+<node id="2586782241" lat="35.6316618" lon="51.3441130"/>
+<node id="4174126195" lat="35.6335041" lon="51.3475774"/>
+<node id="4421782058" lat="35.6316211" lon="51.3440345"/>
+<node id="4421782060" lat="35.6339578" lon="51.3467007"/>
+<node id="4421943638" lat="35.6316478" lon="51.3443924"/>
+<node id="4738627754" lat="35.6341117" lon="51.3471867"/>
+<node id="4738627755" lat="35.6335625" lon="51.3475754"/>
+<node id="4738627756" lat="35.6340495" lon="51.3470629"/>
+<node id="4738627757" lat="35.6335067" lon="51.3474620"/>
+<node id="5045460594" lat="35.6338075" lon="51.3478716"><tag k="highway" v="bus_stop"/><tag k="ref" v="6812"/><tag k="name" v="مترو نعمت آباد"/></node>
+<node id="5743169273" lat="35.6336809" lon="51.3478606"/>
+<node id="5758691836" lat="35.6338349" lon="51.3465385"/>
+<node id="8220653467" lat="35.6338373" lon="51.3473809"/>
+<node id="8220653469" lat="35.6339629" lon="51.3471277"/>
+<node id="8632688921" lat="35.6335199" lon="51.3459822"><tag k="highway" v="bus_stop"/><tag k="ref" v="6804"/><tag k="name" v="مترو نعمت آباد"/></node>
+<node id="9029438303" lat="35.6335683" lon="51.3474145"/>
+<node id="9029466694" lat="35.6340760" lon="51.3470461"/>
+<node id="9029466695" lat="35.6341761" lon="51.3472612"/>
+<node id="9029466696" lat="35.6339237" lon="51.3467251"/>
+<node id="9029466697" lat="35.6335270" lon="51.3475604"/>
+<node id="9029466698" lat="35.6333400" lon="51.3471740"/>
+<node id="9029466699" lat="35.6334850" lon="51.3474785"/>
+<node id="10300852606" lat="35.6339859" lon="51.3466805"/>
+<node id="10300852607" lat="35.6340676" lon="51.3468589"/>
+<node id="10300852608" lat="35.6333635" lon="51.3473591"/>
+<node id="10300887309" lat="35.6334760" lon="51.3475972"/>
+<way id="252630576"><nd ref="2586782239"/><nd ref="2586782241"/><tag k="highway" v="footway"/></way>
+<way id="444714878"><nd ref="4421782058"/><nd ref="2586782241"/><tag k="highway" v="steps"/></way>
+<way id="444734585"><nd ref="4421782058"/><nd ref="4421943638"/><tag k="highway" v="footway"/></way>
+<way id="480916194"><nd ref="4738627754"/><nd ref="8220653467"/><nd ref="4738627755"/><tag k="highway" v="footway"/></way>
+<way id="480916195"><nd ref="4738627756"/><nd ref="4738627754"/><tag k="highway" v="steps"/></way>
+<way id="480916196"><nd ref="4738627757"/><nd ref="4738627755"/><tag k="highway" v="steps"/></way>
+<way id="480916197"><nd ref="9029466694"/><nd ref="4738627756"/><nd ref="8220653469"/><tag k="highway" v="footway"/></way>
+<way id="480916198"><nd ref="9029466699"/><nd ref="4738627757"/><nd ref="9029438303"/><tag k="highway" v="footway"/></way>
+<way id="607707107"><nd ref="9029466695"/><nd ref="9029466694"/><nd ref="9029466696"/><nd ref="5758691836"/><tag k="highway" v="footway"/></way>
+<way id="607707108"><nd ref="4421782060"/><nd ref="9029466696"/><tag k="highway" v="footway"/></way>
+<way id="975767538"><nd ref="9029466697"/><nd ref="4174126195"/><tag k="highway" v="footway"/></way>
+<way id="975767539"><nd ref="5743169273"/><nd ref="9029466697"/><nd ref="9029466699"/><nd ref="9029466698"/><tag k="highway" v="footway"/></way>
+<way id="1126516443"><nd ref="10300852606"/><nd ref="4421782060"/><tag k="highway" v="footway"/></way>
+<way id="1126516444"><nd ref="10300852607"/><nd ref="10300852606"/><tag k="highway" v="steps"/></way>
+<way id="1126516445"><nd ref="10300852608"/><nd ref="10300887309"/><tag k="highway" v="steps"/></way>
+<way id="1126516446"><nd ref="10300887309"/><nd ref="4174126195"/><tag k="highway" v="footway"/></way>
+<way id="1126516447"><nd ref="10300852608"/><nd ref="10300852607"/><tag k="highway" v="footway"/></way>
+<relation id="10896047"><tag k="route" v="bus"/><tag k="ref" v="110"/><member type="node" ref="8632688921" role="platform"/></relation>
+<relation id="12582382"><tag k="route" v="bus"/><tag k="ref" v="110"/><member type="node" ref="5045460594" role="platform"/></relation>
+</osm>

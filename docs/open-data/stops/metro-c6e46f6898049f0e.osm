@@ -1,0 +1,19 @@
+<osm version="0.6" upload="never" copyright="© OpenStreetMap contributors" attribution="https://www.openstreetmap.org/copyright" license="https://opendatacommons.org/licenses/odbl/1-0/"><bounds minlat="35.7457072" minlon="51.3758130" maxlat="35.7497072" maxlon="51.3808130"/>
+<node id="423811142" lat="35.7494961" lon="51.3787768"/>
+<node id="2169893046" lat="35.7501141" lon="51.3797361"/>
+<node id="2169893048" lat="35.7495274" lon="51.3797992"/>
+<node id="4297872626" lat="35.7495195" lon="51.3796794"/>
+<node id="4297872627" lat="35.7495283" lon="51.3799908"/>
+<node id="4297872634" lat="35.7496151" lon="51.3796736"/>
+<node id="4467463253" lat="35.7496428" lon="51.3799805"/>
+<node id="4532784208" lat="35.7477395" lon="51.3782405"><tag k="railway" v="subway_entrance"/><tag k="name" v="شمال غربی"/></node>
+<node id="11491058642" lat="35.7468094" lon="51.3788599"><tag k="railway" v="subway_entrance"/><tag k="name" v="جنوب شرقی"/></node>
+<node id="12157511978" lat="35.7473420" lon="51.3785742"><tag k="railway" v="station"/><tag k="station" v="subway"/><tag k="name:fa" v="برج میلاد تهران"/></node>
+<way id="206921882"><nd ref="2169893048"/><nd ref="2169893046"/><tag k="highway" v="footway"/></way>
+<way id="430521487"><nd ref="2169893048"/><nd ref="4297872626"/><tag k="highway" v="steps"/></way>
+<way id="430521488"><nd ref="2169893048"/><nd ref="4297872627"/><tag k="highway" v="steps"/></way>
+<way id="449819522"><nd ref="4297872626"/><nd ref="4297872634"/><tag k="highway" v="footway"/></way>
+<way id="449819523"><nd ref="4297872627"/><nd ref="4467463253"/><tag k="highway" v="footway"/></way>
+<way id="888802137"><nd ref="4297872626"/><nd ref="423811142"/><tag k="highway" v="footway"/></way>
+<relation id="11942360"><tag k="public_transport" v="stop_area"/><member type="node" ref="4532784208" role=""/><member type="node" ref="11491058642" role=""/><member type="node" ref="12157511978" role="station"/></relation>
+</osm>

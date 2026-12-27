@@ -1,0 +1,11 @@
+candidate_id,mode,name_fa,lat,lon,lines,source_ids,status
+brt-6e7454a476ec3fef,brt,خاوران,35.65954147,51.46111225,109,"[""5424"", ""5430""]",selected
+brt-818519d277c93c65,brt,مترو نعمت آباد,35.63357852,51.34621218,110,"[""6804""]",selected
+brt-9b60e33f68cb0114,brt,متروصادقیه,35.71611388,51.33597331,110,"[""2107"", ""2108""]",selected
+brt-acfb10ab27087d51,brt,پایانه آزادی,35.70170487,51.33277603,101,"[""2942""]",selected
+brt-dcfbc4439436e371,brt,گلشن غربی,35.79148305,51.49121296,109,"[""1082""]",selected
+metro-0cfa739755c16068,metro,شهید همت,35.748052365109096,51.425991738835656,1,"[""Shahid Hemmat""]",selected
+metro-1fe717ee2f9dc3f3,metro,دکتر شریعتی,35.76267935499542,51.44424182534614,1,"[""Doctor Shariati""]",selected
+metro-63d4c1ec90a89b2f,metro,آهنگ,35.66953177750175,51.47382899650526,7,"[""Ahang""]",selected
+metro-c6e46f6898049f0e,metro,برج میلاد,35.74770719166458,51.378312966476884,7,"[""Milad Tower""]",selected
+metro-f3167aa56c75676f,metro,پانزده خرداد,35.67800327258833,51.41753379650562,1,"[""Panzdah-e Khordad""]",selected
