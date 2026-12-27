@@ -100,6 +100,7 @@ def run(bundle, output, *, repeat=None, expected_identity=None):
                         continue
                     key = f'{model}/{iid}/{level}'
                     print(key, flush=True)
+                    started = time.monotonic()
                     try:
                         predictions[level] = evaluate(model, prompt, image, manifest)
                     except (requests.ConnectionError, requests.Timeout) as error:
@@ -109,6 +110,7 @@ def run(bundle, output, *, repeat=None, expected_identity=None):
                     except (requests.RequestException, ValueError, KeyError, ValidationError) as error:
                         document['errors'][key] = error.message if isinstance(error, ValidationError) else str(error)
                     else:
+                        document.setdefault('elapsed_seconds', {})[key] = round(time.monotonic() - started, 4)
                         document['errors'].pop(key, None)
                     save()
         if identities(models) != identity['identities']:

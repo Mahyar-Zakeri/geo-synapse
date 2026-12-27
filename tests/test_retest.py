@@ -61,6 +61,9 @@ class RetestTests(unittest.TestCase):
         self.assertEqual(len({row['retest']['run_id'] for row in documents}), 3)
         self.assertEqual(documents[0]['retest']['run_id'], partial['retest']['run_id'])
         self.assertEqual(documents[0]['errors'], {})
+        for doc in documents:
+            self.assertEqual(len(doc['elapsed_seconds']), 18)
+            self.assertTrue(all(seconds >= 0 for seconds in doc['elapsed_seconds'].values()))
         self.assertEqual(self.evaluate.call_count, 3 * 3 * 6 + 1)
         self.evaluate.reset_mock()
         runner.run_repeats(self.bundle, self.output, 3)
