@@ -119,23 +119,11 @@ def metrics(reference, prediction, *, ordinal=False):
     return result
 
 
-def benchmark_report(service, station_id, submission, split='validation'):
-    if not isinstance(submission, dict) or submission.get('version') != 1:
-        raise ValueError('فایل خروجی امتیازدهی معتبر نیست.')
-    cohort_id = submission.get('cohort_id')
-    if not isinstance(cohort_id, str):
-        raise ValueError('شناسهٔ بسته در فایل وجود ندارد.')
-    manifest = service.repo.validation_cohort(station_id, cohort_id)
-    if manifest.get('dataset_split', 'validation') != split:
-        raise ValueError('فایل امتیاز را در بخش مربوط به خودش باز کنید (پایلوت مکانی یا اعتبارسنجی).')
-    frozen = {image['image_id']: image for image in manifest['images']}
-    current = {image['image_id']: image for image in service.images(station_id) if eligible(image, split)}
-    for iid, image in frozen.items():
-        present = current.get(iid)
-        if not present or image['sha256'] != present['stored_sha256'] or any(
-            image[field] != present.get(field) for field in ('point_id', 'azimuth_heading', 'panorama_id')
-        ):
-            raise ValueError('یکی از تصاویر ثابت تغییر کرده یا از گروه داده خارج شده است. وضعیت آن را در کنترل کیفیت بررسی کنید.')
+def validated_cells(submission, manifest, frozen):
+    """Validate model identities and scores against the fixed image set."""
+    if 'retest' in submission and (not isinstance(submission['retest'], dict)
+                                   or submission['retest'].get('status') != 'finished'):
+        raise ValueError('این تکرار هنوز تمام نشده یا مشخصات مدل حین اجرا تغییر کرده است.')
     identities = submission.get('identities')
     predictions = submission.get('predictions')
     if not isinstance(identities, dict) or set(identities) != set(manifest['models']) or not all(
@@ -155,6 +143,28 @@ def benchmark_report(service, station_id, submission, split='validation'):
                     cells.setdefault((model, level), {})[iid] = EvaluationOutput.model_validate(record).model_dump()
                 except ValueError:
                     raise ValueError(f'قالب امتیاز برای {iid}، مدل {model} و پرامپت {level} معتبر نیست.') from None
+    return cells
+
+
+def benchmark_report(service, station_id, submission, split='validation'):
+    if not isinstance(submission, dict) or submission.get('version') != 1:
+        raise ValueError('فایل خروجی امتیازدهی معتبر نیست.')
+    cohort_id = submission.get('cohort_id')
+    if not isinstance(cohort_id, str):
+        raise ValueError('شناسهٔ بسته در فایل وجود ندارد.')
+    manifest = service.repo.validation_cohort(station_id, cohort_id)
+    if manifest.get('dataset_split', 'validation') != split:
+        raise ValueError('فایل امتیاز را در بخش مربوط به خودش باز کنید (پایلوت مکانی یا اعتبارسنجی).')
+    frozen = {image['image_id']: image for image in manifest['images']}
+    current = {image['image_id']: image for image in service.images(station_id) if eligible(image, split)}
+    for iid, image in frozen.items():
+        present = current.get(iid)
+        if not present or image['sha256'] != present['stored_sha256'] or any(
+            image[field] != present.get(field) for field in ('point_id', 'azimuth_heading', 'panorama_id')
+        ):
+            raise ValueError('یکی از تصاویر ثابت تغییر کرده یا از گروه داده خارج شده است. وضعیت آن را در کنترل کیفیت بررسی کنید.')
+    cells = validated_cells(submission, manifest, frozen)
+    identities, predictions = submission['identities'], submission['predictions']
     if split == 'pilot':
         return dict(cohort_id=cohort_id, identities=identities, manifest=manifest,
                     scores=predictions, errors=submission.get('errors', {}),
