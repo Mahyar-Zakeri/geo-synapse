@@ -62,3 +62,37 @@ class CommonsTests(unittest.TestCase):
         for b in bodies:
             self.assertEqual(b['temperature'], 0)
             self.assertEqual(b['messages'][0]['content'][0]['image_url']['url'], 'data:image/jpeg;base64,ZGVtbw==')
+
+    def test_local_run_records_the_six_cells_and_separates_raw_text(self):
+        import hashlib
+        from contextlib import nullcontext
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import Mock
+
+        with TemporaryDirectory() as folder:
+            work = Path(folder)
+            sources = [work / name for name in ('first', 'second', 'weights', 'projector', 'binary')]
+            for file in sources:
+                file.write_bytes(file.name.encode())
+            args = SimpleNamespace(views=sources[:2], weights=sources[2], projector=sources[3],
+                                   server=sources[4], size='2b', output=work/'experiment', port=18325)
+            digests = [hashlib.sha256(p.read_bytes()).hexdigest() for p in sources]
+            client = Mock()
+            client.post.return_value.status_code = 200
+            client.post.return_value.json.return_value = completion(sample())
+            with patch('scripts.commons_probe.PHOTOS', tuple(digests[:2])), \
+                    patch('scripts.commons_probe.WEIGHTS', {'2b': tuple(digests[2:4])}), \
+                    patch('scripts.commons_probe.subprocess.run', return_value=SimpleNamespace(stdout='fixture', stderr='')), \
+                    patch('scripts.commons_probe.serve', return_value=nullcontext((client, 'http://127.0.0.1:18325'))):
+                run(args)
+                with self.assertRaises(FileExistsError):
+                    run(args)
+            self.assertEqual(client.post.call_count, 6)
+            summary = json.loads((args.output/'summary.json').read_bytes())
+            self.assertEqual([(r['view'], r['level']) for r in summary['results']],
+                             [(i, level) for i in (1, 2) for level in ('BASE','GUIDED','EXPERT')])
+            self.assertTrue(all(r['protocol_valid'] for r in summary['results']))
+            self.assertEqual(len(list(args.output.glob('view*.json'))), 6)
+            self.assertNotIn('دلیل تکراری', str(summary))
+            self.assertTrue(summary['technical_only'])

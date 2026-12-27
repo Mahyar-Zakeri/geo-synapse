@@ -52,6 +52,7 @@ def assess(body):
     text = choice['message']['content']
     result = dict(finish=choice['finish_reason'], response_sha256=hashlib.sha256(text.encode()).hexdigest(),
                   protocol_valid=False, persian_screen=None, scores=None)
+    result['tokens'] = {key: body.get('usage', {}).get(key) for key in ('prompt_tokens', 'completion_tokens')}
     if result['finish'] != 'stop':
         return result
     try:
@@ -99,21 +100,25 @@ def serve(binary, weights, projector, port):
                         proc.kill()
 
 
+def protocol(server, size):
+    version = subprocess.run([str(server.resolve()), '--version'], capture_output=True,
+                             text=True, check=True, timeout=30)
+    return dict(protocol='commons-smoke-v1', technical_only=True, size=size,
+                images=PHOTOS, point_count=1, weight_digests=WEIGHTS[size],
+                server_version=(version.stdout+version.stderr).strip(),
+                server_sha256=checksum(server), server_options=OPTIONS, generation=PARAMS,
+                prompt_sha256={k: hashlib.sha256(v.encode()).hexdigest() for k, v in PROMPTS.items()},
+                schema_sha256=hashlib.sha256(json.dumps(MODEL_SCHEMA, sort_keys=True).encode()).hexdigest(),
+                results=[])
+
+
 def run(args):
     if tuple(map(checksum, args.views)) != PHOTOS:
         raise ValueError('Expected the two original Commons views in the documented order.')
     if (checksum(args.weights), checksum(args.projector)) != WEIGHTS[args.size]:
         raise ValueError('The GGUF or projector differs from this protocol.')
     args.output.mkdir(mode=0o700, parents=True, exist_ok=False)
-    version = subprocess.run([str(args.server.resolve()), '--version'], capture_output=True,
-                             text=True, check=True, timeout=30)
-    metadata = dict(protocol='commons-smoke-v1', technical_only=True, size=args.size,
-                    images=PHOTOS, point_count=1, weight_digests=WEIGHTS[args.size],
-                    server_version=(version.stdout+version.stderr).strip(),
-                    server_sha256=checksum(args.server), server_options=OPTIONS, generation=PARAMS,
-                    prompt_sha256={k: hashlib.sha256(v.encode()).hexdigest() for k, v in PROMPTS.items()},
-                    schema_sha256=hashlib.sha256(json.dumps(MODEL_SCHEMA, sort_keys=True).encode()).hexdigest(),
-                    results=[])
+    metadata = protocol(args.server, args.size)
     output = args.output / 'summary.json'
 
     def save():
