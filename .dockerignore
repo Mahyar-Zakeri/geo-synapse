@@ -29,3 +29,10 @@ point-text-results-*.json
 *-pilot-report.json
 *-validation-comparison.json
 *-research.json
+private-view-key.json
+FEATURES-*.csv
+CITIZEN-*.csv
+URBAN_EXPERT-*.csv
+*lighting*-report.json
+*.gguf
+*.parquet

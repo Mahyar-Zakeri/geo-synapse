@@ -32,3 +32,12 @@ run-??.json
 /*.docx
 /*.pdf
 /*.zip
+
+# Optional auxiliary panel sheets, local weights and research exports
+private-view-key.json
+FEATURES-*.csv
+CITIZEN-*.csv
+URBAN_EXPERT-*.csv
+*lighting*-report.json
+*.gguf
+*.parquet
