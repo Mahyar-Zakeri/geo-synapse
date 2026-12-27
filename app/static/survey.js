@@ -28,6 +28,7 @@ function applyTheme(theme) {
 'use strict';
 const $ = s => document.querySelector(s);
 let images=[];
+let activeQuery='';
 let submitting=false;
 let loadSequence=0;
 function notice(message,error=false){const el=$('#notice');el.textContent=message;el.hidden=false;el.classList.toggle('error',error);}
@@ -58,6 +59,7 @@ async function loadImages(){
   const query=cohort && params.get('station')===station ? '?cohort_id='+encodeURIComponent(cohort) : '';
   const data=await api('/api/stations/'+encodeURIComponent(station)+'/survey-images'+query);
   if(id!==loadSequence) return;
+  activeQuery=query;
   images=data.images;
   for(const image of images) select.add(new Option(`${image.point_id} · جهت ${image.azimuth_heading} درجه`,image.image_id));
   showImage();
@@ -76,7 +78,7 @@ $('#survey-form').addEventListener('submit',async e=>{
     const values=Object.fromEntries(new FormData(form));
     const data={image_id:$('#survey-image').value,evaluator_type:values.evaluator_type,evaluator_id:values.evaluator_id,consent:form.elements.consent.checked,overall_quality:values.overall_quality==='null'?null:Number(values.overall_quality),visual_evidence_summary:values.visual_evidence_summary};
     document.querySelectorAll('[data-index]').forEach(el=>{const key=el.dataset.index;const score=values[key+'_score'];data[key]={score:score==='null'?null:Number(score),is_judgeable:score!=='null',reason:values[key+'_reason']};});
-    await api('/api/evaluations/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    await api('/api/evaluations/submit'+activeQuery,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
     notice('ارزیابی شما ثبت شد. برای تصویر بعدی از همان کد ناشناس استفاده کنید.');
     // Retain the rater's anonymous code, group and consent; clear image-specific answers.
     clearRatings();

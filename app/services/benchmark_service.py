@@ -8,6 +8,7 @@ from zipfile import ZipFile
 
 from app.models.evaluation import EvaluationOutput, PROMPT_LEVELS
 from app.prompts.rubrics import INDICES_METADATA
+from app.repository import HUMAN_GROUPS as GROUPS
 from app.services.mllm_service import MODEL_SCHEMA, OLLAMA_OPTIONS, PROMPTS
 from app.services.paired_effects import prompt_effects
 from app.services.sampling_service import haversine_distance
@@ -17,7 +18,6 @@ from app.services.stats_service import (
 
 
 MODELS = ('qwen3-vl:2b-instruct', 'qwen3-vl:8b-instruct')
-GROUPS = ('URBAN_EXPERT', 'CITIZEN')
 QC_FIELDS = ('location_verified', 'privacy_checked', 'rights_confirmed')
 
 
@@ -42,14 +42,49 @@ def eligible(image, split='validation'):
             and all(review.get(field) is True for field in QC_FIELDS))
 
 
-def check_validation_independence(service, station_id, station_images, images):
-    pilot_ids = {row['image_id'] for row in service.repo.evaluations(station_id)
-                 if row.get('dataset_split') == 'pilot' and row['evaluator_type'].startswith('MLLM_')}
-    pilot = [image for image in station_images if image['image_id'] in pilot_ids]
-    pilot_points = {image['point_id'] for image in pilot}
-    pilot_panorama = {image['panorama_id'] for image in pilot if image.get('panorama_id')}
-    if any(image['point_id'] in pilot_points or image.get('panorama_id') in pilot_panorama for image in images):
-        raise ValueError('بعضی تصاویر با نقطه یا پانورامای پایلوتِ امتیازدهی‌شده مشترک‌اند. برای اعتبارسنجی از نقاط مستقل استفاده کنید.')
+def check_validation_independence(service, station_id, images):
+    service.repo.check_split(station_id, 'validation', images)
+    service.repo.check_panel_history({image['image_id'] for image in images})
+
+
+def survey_views(service, station_id, cohort_id=None):
+    images = [image for image in service.images(station_id) if eligible(image)]
+    if cohort_id is not None:
+        manifest = service.repo.validation_cohort(station_id, cohort_id)
+        if manifest.get('dataset_split', 'validation') != 'validation':
+            raise ValueError('مجموعهٔ پایلوت برای فرم اعتبارسنجی قابل استفاده نیست.')
+        current = {image['image_id']: image for image in images}
+        if not all(matches_frozen_view(view, current.get(view['image_id'])) for view in manifest['images']):
+            raise ValueError('مجموعهٔ ارزیابی تغییر کرده است. پیوند فرم را با پژوهشگر بررسی کنید.')
+        images = [current[view['image_id']] for view in manifest['images']]
+    check_validation_independence(service, station_id, images)
+    return images
+
+
+def human_panels(service, station_id, frozen):
+    panels = {group: defaultdict(dict) for group in GROUPS}
+    for record in service.repo.evaluations(station_id):
+        group, iid = record['evaluator_type'], record['image_id']
+        if group in panels and iid in frozen:
+            panels[group][iid][record['evaluator_id']] = record
+    return panels
+
+
+def panel_progress(cohort_id, frozen, panels):
+    """Report response slots separately from the number of judgeable references."""
+    groups = {}
+    for group, images in panels.items():
+        remaining = {iid: 3 - len(images.get(iid, {})) for iid in frozen}
+        judgeable = {key: sum(len(raters) == 3 and all(score(r, key) is not None for r in raters.values())
+                              for raters in images.values()) for key in (*INDICES_METADATA, 'overall_quality')}
+        groups[group] = dict(remaining_by_image=remaining, remaining=sum(remaining.values()),
+                             complete_images=sum(n == 0 for n in remaining.values()),
+                             reference_images=judgeable)
+    missing = sum(g['remaining'] for g in groups.values())
+    both = sum(all(g['remaining_by_image'][iid] == 0 for g in groups.values()) for iid in frozen)
+    return dict(cohort_id=cohort_id, image_count=len(frozen), required_per_image_per_group=3,
+                remaining=missing, complete_images_both_groups=both, groups=groups,
+                collection_complete=bool(frozen) and missing == 0)
 
 
 def pilot_coverage(service, station_id, images):
@@ -87,7 +122,7 @@ def build_benchmark_bundle(service, station_id, split='validation'):
             raise ValueError('برای این ایستگاه عکس تأییدشده با برچسب پایلوت وجود ندارد.')
         raise ValueError('ابتدا تصاویر مستقل را در کنترل کیفیت تأیید و در گروه «اعتبارسنجی مدل» ثبت کنید.')
     if split == 'validation':
-        check_validation_independence(service, station_id, station_images, images)
+        check_validation_independence(service, station_id, images)
     manifest = dict(version=1, station_id=station_id, models=list(MODELS), prompts=PROMPTS,
                     schema=MODEL_SCHEMA, options={**OLLAMA_OPTIONS, 'temperature': 0}, images=[])
     if split == 'pilot':
@@ -191,15 +226,13 @@ def benchmark_report(service, station_id, submission, split='validation'):
                     scores=predictions, errors=submission.get('errors', {}),
                     completed=sum(len(records) for records in cells.values()),
                     indicators={key: pilot_indicator(frozen, cells, key) for key in (*INDICES_METADATA, 'overall_quality')})
-    human = {group: defaultdict(dict) for group in GROUPS}
-    for record in service.repo.evaluations(station_id):
-        group = record['evaluator_type']
-        if group in human and record['image_id'] in frozen:
-            human[group][record['image_id']][record['evaluator_id']] = record
+    check_validation_independence(service, station_id, [current[iid] for iid in frozen])
+    human = human_panels(service, station_id, frozen)
+    progress = panel_progress(cohort_id, frozen, human)
     return {
         'cohort_id': cohort_id, 'manifest': manifest, 'identities': identities,
-        'human_complete_images': {group: sum(len(raters) == 3 for raters in images.values())
-                                  for group, images in human.items()},
+        'panel_status': progress,
+        'human_complete_images': {group: g['complete_images'] for group, g in progress['groups'].items()},
         'scores': predictions,
         'errors': submission.get('errors', {}),
         'groups': {group: {key: compare_indicator(frozen, manifest['models'], cells, images, key)

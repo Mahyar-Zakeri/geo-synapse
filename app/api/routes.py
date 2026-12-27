@@ -23,11 +23,12 @@ from app.services.point_text_service import PointTextBundleRequest, build_point_
 from app.services.sampling_service import haversine_distance
 from app.services.stats_service import validation_report
 from app.services.benchmark_service import (
-    benchmark_report, build_benchmark_bundle, eligible, matches_frozen_view, mixed_segment_points, pilot_coverage,
+    benchmark_report, build_benchmark_bundle, check_validation_independence, digest, eligible, human_panels,
+    mixed_segment_points, panel_progress, pilot_coverage, survey_views,
 )
 from app.services.spatial_service import aggregate_segment_scores, calculate_station_weighted_score, calculate_global_morans_i, calculate_getis_ord_gi
 from app.prompts.rubrics import INDICES_METADATA
-from app.repository import now
+from app.repository import PanelConflict, now
 
 router = APIRouter(prefix='/api')
 
@@ -159,16 +160,17 @@ def survey_images(station_id: str, request: Request, cohort_id: Optional[str] = 
     service = services(request)
     active_station(service, station_id)
     fields = ('image_id', 'point_id', 'azimuth_heading', 'file_url')
-    images = [image for image in service.images(station_id) if eligible(image, 'validation')]
-    if cohort_id is not None:
-        manifest = service.repo.validation_cohort(station_id, cohort_id)
-        if manifest.get('dataset_split') == 'pilot':
-            raise ValueError('مجموعهٔ پایلوت برای فرم اعتبارسنجی قابل استفاده نیست.')
-        current = {image['image_id']: image for image in images}
-        if not all(matches_frozen_view(view, current.get(view['image_id'])) for view in manifest['images']):
-            raise ValueError('مجموعهٔ ارزیابی تغییر کرده است. پیوند فرم را با پژوهشگر بررسی کنید.')
-        images = [current[view['image_id']] for view in manifest['images']]
+    images = survey_views(service, station_id, cohort_id)
     return {'images': [{key: image[key] for key in fields} for image in images]}
+
+
+@router.get('/stations/{station_id}/panel-status')
+def panel_status(station_id: str, cohort_id: str, request: Request):
+    service = services(request)
+    active_station(service, station_id)
+    views = survey_views(service, station_id, cohort_id)
+    frozen = {v['image_id']: v for v in views}
+    return panel_progress(cohort_id, frozen, human_panels(service, station_id, frozen))
 
 
 @router.post('/images/upload')
@@ -253,22 +255,27 @@ def evaluate_image(image_id: str, request: Request, run):
 
 
 @router.post('/evaluations/submit')
-def submit(record: EvaluationRecord, request: Request):
+def submit(record: EvaluationRecord, request: Request, cohort_id: Optional[str] = None):
     service = services(request)
     image = service.repo.image(record.image_id)
     if not image or image['source'] not in IMAGE_SOURCES or not eligible(image, 'validation'):
         raise HTTPException(422,'فقط تصاویر پذیرفته‌شده در مجموعه اعتبارسنجی قابل ارزیابی انسانی‌اند.')
     active_station(service, image['station_id'])
-    existing = [e for e in service.repo.evaluations(image['station_id']) if e['image_id'] == record.image_id and e['evaluator_type'] in ('CITIZEN','URBAN_EXPERT')]
-    if any(e['evaluator_id'] == record.evaluator_id for e in existing):
-        raise HTTPException(409,'این کد ناشناس قبلاً این تصویر را ارزیابی کرده است.')
-    if sum(e['evaluator_type'] == record.evaluator_type for e in existing) >= 3:
-        raise HTTPException(409,'سه ارزیابی این گروه کامل شده است.')
+    if cohort_id is not None:
+        views = survey_views(service, image['station_id'], cohort_id)
+        if record.image_id not in {v['image_id'] for v in views}:
+            raise HTTPException(422, 'تصویر انتخابی عضو مجموعهٔ ثابت فرم نیست.')
+    path = service.settings.upload_dir / image['file_name']
+    if not path.is_file() or digest(path.read_bytes()) != image['stored_sha256']:
+        raise HTTPException(422, 'فایل تصویر ارزیابی تغییر کرده یا در دسترس نیست.')
     data = record.model_dump(mode='json')
-    data['created_at'] = now()
-    data.update(evaluator_key=f'{record.image_id}:{record.evaluator_id}', dataset_split=image['dataset_split'])
+    data.update(created_at=now(), dataset_split=image['dataset_split'], image_sha256=image['stored_sha256'])
+    if cohort_id is not None:
+        data['cohort_id'] = cohort_id
     try:
         service.repo.add_evaluations([data])
+    except PanelConflict as exc:
+        raise HTTPException(409, str(exc)) from None
     except sqlite3.IntegrityError:
         raise HTTPException(409,'ارزیابی تکراری است.') from None
     return {'evaluation_id':data['evaluation_id']}
@@ -289,7 +296,9 @@ def evaluations(request: Request, station_id: Optional[str] = None, evaluator_ty
 def validate(station_id: str, request: Request, experiment_id: Optional[str] = None):
     service = services(request)
     service.registry.station(station_id)
-    return validation_report(service.images(station_id), service.repo.evaluations(station_id), experiment_id)
+    images = service.images(station_id)
+    check_validation_independence(service, station_id, [v for v in images if eligible(v)])
+    return validation_report(images, service.repo.evaluations(station_id), experiment_id)
 
 
 @router.get('/stations/{station_id}/pilot-coverage')
@@ -339,6 +348,7 @@ def spatial(station_id: str, request: Request, experiment_id: Optional[str] = No
     corridors = station.get('corridors', [])
     images = [i for i in service.images(station_id) if i['review_status'] == 'ACCEPTED']
     evaluations = service.repo.evaluations(station_id)
+    check_validation_independence(service, station_id, [v for v in images if eligible(v)])
     validation = validation_report(images,evaluations,experiment_id)
     chosen = prompt_type if prompt_type in PROMPT_LEVELS and prompt_type in validation['prompt_levels'] else None
     overall_matches = [
