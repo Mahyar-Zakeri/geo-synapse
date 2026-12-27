@@ -12,3 +12,23 @@ data/test-*/
 artifacts/
 proposal_extracted.txt
 *.log
+
+# Local research inputs and exports from the study tools
+*.onnx
+*.osm
+*.osm.pbf
+*-pilot.zip
+*-validation.zip
+*-point-text.zip
+pilot-scores.json
+validation-scores.json
+point-text-results-*.json
+*-pilot-report.json
+*-validation-comparison.json
+*-research.json
+run-??.json
+
+# Keep study documents and root-level downloads out of public commits
+/*.docx
+/*.pdf
+/*.zip

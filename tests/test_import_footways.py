@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Local synthetic OSM fixtures only."""
 import json
 import tempfile

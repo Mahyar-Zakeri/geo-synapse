@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Run a reviewed, self-contained local ONNX segmentation model on a frozen pilot ZIP."""
 import argparse
 from io import BytesIO

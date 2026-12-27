@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Synthetic red and green tiles exercise the local segmentation workflow."""
 import io
 import json

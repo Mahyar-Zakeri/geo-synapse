@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Synthetic pilot bundles with isolated, deterministic Ollama substitutes."""
 import contextlib
 import copy

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Offline examples only. No station photos, model weights or human records."""
 from contextlib import redirect_stdout
 from io import StringIO

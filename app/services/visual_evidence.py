@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Explore Persian point descriptions or precomputed semantic masks offline."""
 import argparse
 import hashlib

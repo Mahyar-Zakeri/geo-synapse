@@ -18,3 +18,14 @@ artifacts
 tests
 *.pdf
 proposal_extracted.txt
+*.docx
+*.onnx
+*.osm
+*.osm.pbf
+*.zip
+*pilot-scores.json
+*validation-scores.json
+point-text-results-*.json
+*-pilot-report.json
+*-validation-comparison.json
+*-research.json

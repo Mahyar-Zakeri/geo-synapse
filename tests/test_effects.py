@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Human-reference effects use a paired sample and resample dependent views together."""
 import json
 import unittest

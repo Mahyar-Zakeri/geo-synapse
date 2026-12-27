@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Compare fixed-settings pilot passes locally without an Ollama server or research database."""
 import argparse
 import json

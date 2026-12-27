@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Synthetic walking networks and dashboard pilot reports. No imagery is needed."""
 import json
 import tempfile

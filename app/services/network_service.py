@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Offline pedestrian service areas and observed length coverage from reviewed corridors."""
 import argparse
 import json

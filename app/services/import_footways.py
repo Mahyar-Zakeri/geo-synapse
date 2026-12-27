@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Prepare a review-only pedestrian graph from a small local OSM XML extract."""
 import argparse
 import json

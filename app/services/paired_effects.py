@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Paired change in image-level MAE, resampling connected point/panorama groups."""
 import numpy as np
 
