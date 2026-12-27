@@ -123,6 +123,8 @@ def greenery_associations(images, scores):
     predictions = scores['predictions']
     if scores['version'] != 1 or len(predictions) != 2 or set(predictions) != scores['identities'].keys():
         raise ValueError('Expected paired scores from run_validation_scores.py.')
+    if scores.get('identity_check', 'verified') != 'verified':
+        raise ValueError('The scoring run did not pass the final model identity check.')
     if 'retest' in scores and scores['retest'].get('status') != 'finished':
         raise ValueError('Use a finished retest pass.')
     shared = {iid for iid, mask in images.items() if mask['gvi_percent'] is not None}

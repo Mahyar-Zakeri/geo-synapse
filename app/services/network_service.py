@@ -8,7 +8,7 @@ from itertools import accumulate, pairwise, product
 from math import inf
 from pathlib import Path
 from statistics import mean
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -50,6 +50,7 @@ class Network(Input):
     entrances: list[Identifier] = Field(min_length=1)
     corridors: list[Corridor] = Field(min_length=1)
     cohort_id: Identifier | None = None
+    dataset_split: Literal['pilot', 'main'] | None = None
     assignments: list[Assignment] = Field(default_factory=list)
 
 
@@ -96,11 +97,15 @@ def _graph(network):
 def _paired_scores(network, report, model, level, indicator):
     # Only use the same judgeable images as the dashboard's six-condition comparison.
     manifest = report['manifest']
-    if (manifest.get('version') != 1 or manifest.get('dataset_split') != 'pilot'
+    # Legacy pilot maps predate the explicit field. Main always requires three
+    # matching split labels on the network, the comparison and its frozen ZIP.
+    split = network.dataset_split or 'pilot'
+    if (manifest.get('version') != 1 or manifest.get('dataset_split') != split
+            or report.get('dataset_split', 'pilot') != split
             or manifest['station_id'] != network.station_id or manifest.get('models') != list(MODELS)
             or not network.cohort_id
             or network.cohort_id != report['cohort_id']):
-        raise ValueError('The reviewed network must match the pilot station and cohort.')
+        raise ValueError('The reviewed network must match the station, study split and cohort.')
     if model not in MODELS or level not in PROMPT_LEVELS or indicator not in INDICATORS:
         raise ValueError('Select a model, prompt level and indicator.')
     images = {view['image_id']: view for view in manifest['images']}
@@ -108,7 +113,7 @@ def _paired_scores(network, report, model, level, indicator):
         raise ValueError('Empty or duplicate manifest images.')
     for item in network.assignments:
         if item.image_id not in images:
-            raise ValueError('An assigned image is outside the pilot cohort.')
+            raise ValueError('An assigned image is outside the scoring cohort.')
         reviewed = images[item.image_id].get('reviewed_segment_id')
         if reviewed is not None and (not isinstance(reviewed, str) or reviewed.strip() not in ('', item.segment_id)):
             raise ValueError(f'Assignment conflicts with the reviewed segment for {item.image_id}.')
@@ -190,8 +195,8 @@ def analyze_network(data, report=None, *, model=None, level=None, indicator='ove
         e.segment_id for e in network.corridors if distances[e.from_node] == inf
     ], scenarios=[])
     if report is None:
-        if network.assignments or network.cohort_id or model or level or indicator != 'overall_quality':
-            raise ValueError('Supply a dashboard pilot report to analyze assignments.')
+        if network.assignments or network.cohort_id or network.dataset_split or model or level or indicator != 'overall_quality':
+            raise ValueError('Supply a dashboard pilot or main comparison to analyze assignments.')
     else:
         if not network.assignments:
             raise ValueError('Assign images to observed intervals first.')
@@ -207,7 +212,8 @@ def analyze_network(data, report=None, *, model=None, level=None, indicator='ove
             if item.image_id in paired:
                 intervals[item.segment_id].append((item.start_m, item.end_m, paired[item.image_id]))
         identity = report['identities'][model]
-        metadata.update(cohort_id=network.cohort_id, model=model, level=level, indicator=indicator,
+        metadata.update(cohort_id=network.cohort_id, dataset_split=report['manifest']['dataset_split'],
+                        model=model, level=level, indicator=indicator,
                         model_digest=identity['digest'], runtime=identity['runtime'])
         summary.update(assigned_images=len(seen), paired_images=len(paired), paired_assigned_images=len(seen & paired.keys()))
 
@@ -223,7 +229,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('network', type=Path)
     parser.add_argument('--output', type=Path, required=True, help='New directory for summary and QGIS layers')
-    parser.add_argument('--report', type=Path, help='Dashboard pilot-report.json')
+    parser.add_argument('--report', type=Path, help='Dashboard pilot-report.json or main-report.json')
     parser.add_argument('--model', choices=MODELS)
     parser.add_argument('--level', choices=PROMPT_LEVELS)
     parser.add_argument('--indicator', choices=INDICATORS, default='overall_quality')

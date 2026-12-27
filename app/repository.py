@@ -21,6 +21,8 @@ class PanelConflict(ValueError):
 
 def _check_split(db, station_id, split, views):
     """Check prepared ZIPs and direct evaluations, including the reverse freeze order."""
+    if split not in ('pilot', 'validation', 'main'):
+        raise ValueError('گروه داده معتبر نیست.')
     if not views:
         return
     points = {v['point_id'] for v in views}
@@ -39,13 +41,12 @@ def _check_split(db, station_id, split, views):
         if frozen.get('dataset_split', 'validation') != split:
             for view in frozen['images']:
                 check(row['station_id'], view)
-    if split in ('pilot', 'validation'):
-        other = 'pilot' if split == 'validation' else 'validation'
-        rows = db.execute("""SELECT i.station_id, i.payload FROM images i WHERE EXISTS
-            (SELECT 1 FROM evaluations e WHERE e.image_id=i.id AND json_extract(e.payload,'$.dataset_split')=?)""",
-                          (other,))
-        for row in rows:
-            check(row['station_id'], json.loads(row['payload']))
+    rows = db.execute("""SELECT i.station_id, i.payload FROM images i WHERE EXISTS
+        (SELECT 1 FROM evaluations e WHERE e.image_id=i.id AND
+          COALESCE(json_extract(e.payload,'$.dataset_split'), json_extract(i.payload,'$.dataset_split')) <> ?)""",
+                      (split,))
+    for row in rows:
+        check(row['station_id'], json.loads(row['payload']))
 
 
 def _check_panel_code(db, record):

@@ -68,6 +68,8 @@ def run(bundle, output, *, repeat=None, expected_identity=None):
             saved = json.loads(output.read_text(encoding='utf-8'))
             if any(saved.get(key) != value for key, value in identity.items()):
                 raise ValueError('The ZIP or model identity changed. Choose a new output filename.')
+            if saved.get('identity_check', 'verified') not in ('pending', 'verified'):
+                raise ValueError('Invalidated checkpoint. Choose a new output filename.')
             previous = saved.get('retest', {})
             if previous.get('pass') != repeat:
                 raise ValueError('Checkpoint belongs to a different pass. Choose a new output location.')
@@ -81,6 +83,9 @@ def run(bundle, output, *, repeat=None, expected_identity=None):
         elif repeat is not None:
             document['retest'] = {'pass': repeat, 'run_id': uuid4().hex, 'status': 'running',
                                   'started_at': datetime.now(timezone.utc).isoformat()}
+        if repeat is None:
+            # The last generated score may be saved before the final identity request succeeds.
+            document['identity_check'] = 'pending'
 
         def save():
             pending = output.with_suffix('.tmp')
@@ -116,11 +121,15 @@ def run(bundle, output, *, repeat=None, expected_identity=None):
         if identities(models) != identity['identities']:
             if repeat is not None:
                 document['retest']['status'] = 'invalid'
-                save()
+            else:
+                document['identity_check'] = 'invalid'
+            save()
             raise ValueError('The models changed during scoring. Treat this checkpoint as invalid.')
         if repeat is not None:
             document['retest'].update(status='finished', finished_at=datetime.now(timezone.utc).isoformat())
-            save()
+        else:
+            document['identity_check'] = 'verified'
+        save()
         completed = sum(len(levels) for images in document['predictions'].values() for levels in images.values())
         print(f'{completed}/{len(models) * len(manifest["images"]) * len(manifest["prompts"])} scores saved; '
               f'{len(document["errors"])} errors.', flush=True)

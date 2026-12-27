@@ -11,6 +11,7 @@ from app.prompts.rubrics import INDICES_METADATA
 from app.repository import HUMAN_GROUPS as GROUPS
 from app.services.mllm_service import MODEL_SCHEMA, OLLAMA_OPTIONS, PROMPTS
 from app.services.paired_effects import prompt_effects
+from app.services.response_review import review_cells
 from app.services.sampling_service import haversine_distance
 from app.services.stats_service import (
     calculate_ordinal_krippendorff_alpha, calculate_prediction_metrics, calculate_quadratic_weighted_kappa,
@@ -52,11 +53,14 @@ def survey_views(service, station_id, cohort_id=None):
     if cohort_id is not None:
         manifest = service.repo.validation_cohort(station_id, cohort_id)
         if manifest.get('dataset_split', 'validation') != 'validation':
-            raise ValueError('مجموعهٔ پایلوت برای فرم اعتبارسنجی قابل استفاده نیست.')
+            raise ValueError('فقط مجموعهٔ مستقل اعتبارسنجی برای این فرم قابل استفاده است.')
         current = {image['image_id']: image for image in images}
-        if not all(matches_frozen_view(view, current.get(view['image_id'])) for view in manifest['images']):
+        if not all(matches_frozen_view(view, current.get(view['image_id']), service.settings.upload_dir)
+                   for view in manifest['images']):
             raise ValueError('مجموعهٔ ارزیابی تغییر کرده است. پیوند فرم را با پژوهشگر بررسی کنید.')
         images = [current[view['image_id']] for view in manifest['images']]
+    elif not all(matches_frozen_view(None, image, service.settings.upload_dir) for image in images):
+        raise ValueError('یکی از فایل‌های تصویر تغییر کرده یا در دسترس نیست. موضوع را با پژوهشگر بررسی کنید.')
     check_validation_independence(service, station_id, images)
     return images
 
@@ -87,11 +91,14 @@ def panel_progress(cohort_id, frozen, panels):
                 collection_complete=bool(frozen) and missing == 0)
 
 
-def pilot_coverage(service, station_id, images):
+def pilot_coverage(service, station_id, images, split='pilot'):
+    """Keep the pilot layer stable and identify main-study features explicitly."""
+    if split not in ('pilot', 'main'):
+        raise ValueError('پوشش مکانی فقط برای پایلوت و مطالعهٔ اصلی است.')
     station = service.station(station_id)
     grouped = defaultdict(list)
     for image in images:
-        if eligible(image, 'pilot'):
+        if eligible(image, split):
             grouped[image['point_id']].append(image)
     features = []
     for point in service.registry.points(station_id):
@@ -108,26 +115,32 @@ def pilot_coverage(service, station_id, images):
                           field_photos=sum(v['source'] == 'FIELD_PHOTO' for v in views),
                           unknown_dates=sum(not view.get('captured_at') for view in views),
                           sample_location_only=sum(view.get('camera_location_source') == 'sample_point' for view in views))
+        if split == 'main':
+            properties['dataset_split'] = split
         features.append(dict(type='Feature', properties=properties,
                              geometry=dict(type='Point', coordinates=[point['longitude'], point['latitude']])))
     return dict(type='FeatureCollection', features=features)
 
 
 def build_benchmark_bundle(service, station_id, split='validation'):
+    if split not in ('pilot', 'validation', 'main'):
+        raise ValueError('گروه داده معتبر نیست.')
     station_images = service.images(station_id)
     images = sorted((image for image in station_images if eligible(image, split)),
                     key=lambda image: (image['point_id'], image['azimuth_heading'], image['image_id']))
     if not images:
         if split == 'pilot':
             raise ValueError('برای این ایستگاه عکس تأییدشده با برچسب پایلوت وجود ندارد.')
+        if split == 'main':
+            raise ValueError('برای این ایستگاه عکس تأییدشده با برچسب مطالعهٔ اصلی وجود ندارد.')
         raise ValueError('ابتدا تصاویر مستقل را در کنترل کیفیت تأیید و در گروه «اعتبارسنجی مدل» ثبت کنید.')
     if split == 'validation':
         check_validation_independence(service, station_id, images)
     manifest = dict(version=1, station_id=station_id, models=list(MODELS), prompts=PROMPTS,
                     schema=MODEL_SCHEMA, options={**OLLAMA_OPTIONS, 'temperature': 0}, images=[])
-    if split == 'pilot':
+    if split in ('pilot', 'main'):
         manifest['dataset_split'] = split
-        manifest['coverage'] = pilot_coverage(service, station_id, images)
+        manifest['coverage'] = pilot_coverage(service, station_id, images, split)
     archive = SpooledTemporaryFile(max_size=8 * 1024 * 1024)
     try:
         with ZipFile(archive, 'w') as bundle:
@@ -170,6 +183,8 @@ def metrics(reference, prediction, *, ordinal=False):
 
 def validated_cells(submission, manifest, frozen):
     """Validate model identities and scores against the fixed image set."""
+    if submission.get('identity_check', 'verified') != 'verified':
+        raise ValueError('بررسی نهایی هویت مدل‌ها ناقص بوده یا مدل حین اجرا تغییر کرده است.')
     if 'retest' in submission and (not isinstance(submission['retest'], dict)
                                    or submission['retest'].get('status') != 'finished'):
         raise ValueError('این تکرار هنوز تمام نشده یا مشخصات مدل حین اجرا تغییر کرده است.')
@@ -195,14 +210,27 @@ def validated_cells(submission, manifest, frozen):
     return cells
 
 
-def matches_frozen_view(image, present):
-    if not present or image['sha256'] != present['stored_sha256']:
+def matches_frozen_view(image, present, upload_dir):
+    """Verify the current bytes, plus the frozen observation for cohort-bound forms."""
+    if not present:
         return False
-    for field in ('point_id', 'azimuth_heading', 'panorama_id'):
-        if image[field] != present.get(field):
+    if image is not None:
+        if image['sha256'] != present['stored_sha256']:
             return False
-    # Earlier bundles predate the explicit observation and segment fields.
-    return all(field not in image or image[field] == value for field, value in observation(present).items())
+        for field in ('point_id', 'azimuth_heading', 'panorama_id'):
+            if image[field] != present.get(field):
+                return False
+        # Earlier bundles predate the explicit observation and segment fields.
+        if not all(field not in image or image[field] == value for field, value in observation(present).items()):
+            return False
+    path = upload_dir / present['file_name']
+    try:
+        if not path.is_file():
+            return False
+        with path.open('rb') as stream:
+            return hashlib.file_digest(stream, 'sha256').hexdigest() == present['stored_sha256']
+    except OSError:
+        return False
 
 
 def benchmark_report(service, station_id, submission, split='validation'):
@@ -212,17 +240,20 @@ def benchmark_report(service, station_id, submission, split='validation'):
     if not isinstance(cohort_id, str):
         raise ValueError('شناسهٔ بسته در فایل وجود ندارد.')
     manifest = service.repo.validation_cohort(station_id, cohort_id)
-    if manifest.get('dataset_split', 'validation') != split:
-        raise ValueError('فایل امتیاز را در بخش مربوط به خودش باز کنید (پایلوت مکانی یا اعتبارسنجی).')
+    if (split not in ('pilot', 'validation', 'main') or manifest.get('dataset_split', 'validation') != split
+            or submission.get('dataset_split', split) != split):
+        raise ValueError('فایل امتیاز را در بخش مربوط به خودش باز کنید (پایلوت، اعتبارسنجی یا مطالعهٔ اصلی).')
     frozen = {image['image_id']: image for image in manifest['images']}
     current = {image['image_id']: image for image in service.images(station_id) if eligible(image, split)}
     for iid, image in frozen.items():
-        if not matches_frozen_view(image, current.get(iid)):
+        if not matches_frozen_view(image, current.get(iid), service.settings.upload_dir):
             raise ValueError('یکی از تصاویر ثابت تغییر کرده یا از گروه داده خارج شده است. وضعیت آن را در کنترل کیفیت بررسی کنید.')
     cells = validated_cells(submission, manifest, frozen)
     identities, predictions = submission['identities'], submission['predictions']
-    if split == 'pilot':
-        return dict(cohort_id=cohort_id, identities=identities, manifest=manifest,
+    if split in ('pilot', 'main'):
+        service.repo.check_split(station_id, split, list(frozen.values()))
+        return dict(cohort_id=cohort_id, dataset_split=split, identities=identities, manifest=manifest,
+                    response_review=review_cells(cells),
                     scores=predictions, errors=submission.get('errors', {}),
                     completed=sum(len(records) for records in cells.values()),
                     indicators={key: pilot_indicator(frozen, cells, key) for key in (*INDICES_METADATA, 'overall_quality')})
@@ -231,7 +262,7 @@ def benchmark_report(service, station_id, submission, split='validation'):
     progress = panel_progress(cohort_id, frozen, human)
     return {
         'cohort_id': cohort_id, 'manifest': manifest, 'identities': identities,
-        'panel_status': progress,
+        'panel_status': progress, 'response_review': review_cells(cells),
         'human_complete_images': {group: g['complete_images'] for group, g in progress['groups'].items()},
         'scores': predictions,
         'errors': submission.get('errors', {}),

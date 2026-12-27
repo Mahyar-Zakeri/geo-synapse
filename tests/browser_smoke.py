@@ -176,6 +176,10 @@ def main():
                 page.locator('#benchmark-unit').select_option('four_views')
                 assert page.locator('#benchmark-metrics tr').count() == 12
                 assert page.locator('#run-prompt-levels').count() == 0
+                with page.expect_download():
+                    page.locator('#benchmark-bundle').click()
+                assert page.locator('#benchmark-results').is_hidden()
+                assert page.locator('#benchmark-export').is_disabled()
                 page.locator('.result-switch [aria-controls=descriptions]').click()
                 page.locator('.text-setup > summary').click()
                 assert page.locator('.point-text-prompts summary').all_text_contents()[:3] == [
@@ -268,7 +272,11 @@ def main():
                 page.wait_for_selector('#spatial-results table')
                 assert 'داده ناکافی' in page.locator('#spatial-results').inner_text()
                 # Blinded human survey: actual model controls/results are absent.
-                page.goto(base+'/survey',wait_until='networkidle')
+                page.goto(base+'/survey?station=REMOVED&cohort_id='+cohort_id,wait_until='networkidle')
+                assert page.locator('#station').is_disabled()
+                assert page.locator('#survey-image option').count() == 0
+                page.goto(base+'/survey?station=TEH_METRO_TEATR_SHAHR&cohort_id='+cohort_id,wait_until='networkidle')
+                assert page.locator('#station').is_disabled()
                 page.wait_for_selector('#scene:not([hidden])')
                 page.locator('[name=evaluator_id]').fill('browser_rater_001')
                 page.locator('[name=consent]').check()
@@ -281,6 +289,8 @@ def main():
                 page.locator('#submit-survey').click()
                 page.wait_for_function("document.querySelector('#notice').textContent.includes('ثبت شد')")
                 assert len(app.state.collection.repo.evaluations())==1
+                assert page.locator('#station').is_disabled()
+                assert app.state.collection.repo.evaluations()[0]['cohort_id'] == cohort_id
                 page.goto(base,wait_until='networkidle')
                 page.set_viewport_size({'width':390,'height':844})
                 page.wait_for_selector('#points-body tr[data-point]')
@@ -377,6 +387,7 @@ def main():
                 page.locator("#point-inspector .preview-card [data-review]").click(timeout=5000)
                 review.locator('[name=observation][value=absent]').check()
                 review.locator('[name=reviewed_segment_id]').fill('S-01')
+                review.locator('[name=dataset_split]').select_option('main')
                 for field in ('location_verified','privacy_checked','rights_confirmed'):
                     review.locator(f'[name={field}]').check()
                 review.locator('[type=submit]').click()
@@ -385,9 +396,32 @@ def main():
                 assert entry['source'] == 'FIELD_PHOTO'
                 assert entry['review']['reviewed_segment_id'] == 'S-01'
                 assert not entry['review']['sidewalk_visible']
+                assert entry['dataset_split'] == 'main'
+                page.locator('[data-tab=images]').first.click()
+                page.locator('#images [data-tab=results]').click()
+                page.locator('.result-switch [aria-controls=gis]').click()
+                page.locator('#gis-split').select_option('main')
+                page.wait_for_function("!document.querySelector('#gis-bundle').disabled")
+                with page.expect_download() as main_download:
+                    page.locator('#gis-bundle').click()
+                with ZipFile(main_download.value.path()) as archive:
+                    main_raw = archive.read('validation-manifest.json')
+                assert json.loads(main_raw)['dataset_split'] == 'main'
+                comparison.update(cohort_id=sha256(main_raw).hexdigest())
+                page.locator('#gis-file').set_input_files({
+                    'name':'main-scores.json','mimeType':'application/json',
+                    'buffer':json.dumps(comparison).encode('utf-8')})
+                page.locator('#gis-report').wait_for(state='visible')
+                with page.expect_download() as report_download:
+                    page.locator('#gis-report').click()
+                assert json.loads(Path(report_download.value.path()).read_bytes())['manifest']['dataset_split'] == 'main'
+                page.locator('#gis-split').select_option('pilot')
+                page.wait_for_function("document.querySelector('#gis-status').textContent === ''")
+                assert page.locator('#gis-report').is_hidden()
+                assert page.locator('#gis-bundle').is_disabled()
                 assert not errors,errors
                 browser.close()
-                result={'status':'passed','checks':['public GIS map and QGIS archive','remaining human panel forms','field photo and observed absence','cohort selection and prompt effects','RTL desktop','vendored Leaflet without external requests','metro and BRT popup themes','Valiasr Metro default and 100 m map radius','temporary previews and three selected views for new and existing points','station deletion, cancel, empty state and creation','collection review and approved-only gallery','read-only gallery preview','disabled AI saves no results','point prompt and ZIP handoff','empty validation is null','spatial data insufficient','human survey submission','mobile width','no JavaScript errors'],'screenshots':3}
+                result={'status':'passed','checks':['main study separated from pilot','frozen form station binding','new cohort clears stale results','public GIS map and QGIS archive','remaining human panel forms','field photo and observed absence','cohort selection and prompt effects','RTL desktop','vendored Leaflet without external requests','metro and BRT popup themes','Valiasr Metro default and 100 m map radius','temporary previews and three selected views for new and existing points','station deletion, cancel, empty state and creation','collection review and approved-only gallery','read-only gallery preview','disabled AI saves no results','point prompt and ZIP handoff','empty validation is null','spatial data insufficient','human survey submission','mobile width','no JavaScript errors'],'screenshots':3}
                 (artifacts/'browser-report.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
                 print(json.dumps(result,ensure_ascii=False))
         finally:

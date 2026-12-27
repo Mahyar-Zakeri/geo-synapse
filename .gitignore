@@ -22,6 +22,9 @@ proposal_extracted.txt
 *-point-text.zip
 pilot-scores.json
 validation-scores.json
+*main-scores.json
+*main-report.json
+*main.zip
 point-text-results-*.json
 *-pilot-report.json
 *-validation-comparison.json

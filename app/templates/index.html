@@ -366,6 +366,7 @@
             </select>
             <button id="spatial-button" class="secondary">تحلیل مکانی</button>
           </div>
+          <p class="hint">نقشهٔ کیفیت فقط از نماهای مطالعهٔ اصلی ساخته می‌شود. فرم‌های اعتبارسنجی برای مقایسهٔ مدل‌ها جدا می‌مانند.</p>
           <div id="spatial-results" class="spatial-wrap"></div>
         </details>
         </details>
@@ -389,12 +390,18 @@
               <h2>مقایسهٔ امتیازهای دو مدل در این ایستگاه</h2>
               <p id="gis-count" role="status"></p>
             </div>
-            <button type="button" id="gis-open" class="primary">باز کردن <bdi>pilot-scores.json</bdi></button>
+            <label>گروه داده
+              <select id="gis-split">
+                <option value="pilot">پایلوت</option>
+                <option value="main">مطالعهٔ اصلی</option>
+              </select>
+            </label>
+            <button type="button" id="gis-open" class="primary">باز کردن <bdi id="gis-filename">pilot-scores.json</bdi></button>
             <input id="gis-file" type="file" accept=".json,application/json" hidden>
           </div>
           <ol class="gis-steps" id="gis-steps">
             <li><strong>۱. دریافت عکس‌های تأییدشده</strong>
-              <p>این بسته شامل نماهای تأییدشدهٔ ایستگاه انتخابی است.</p>
+              <p>فقط نماهای تأییدشدهٔ ایستگاه و گروه انتخابی در بسته قرار می‌گیرند.</p>
               <button type="button" class="secondary" id="gis-bundle" disabled>دریافت بستهٔ امتیازدهی (ZIP)</button></li>
             <li><strong>۲. راه‌اندازی کولب</strong>
               <p>دفترچه را در کولب باز کن. GPU را انتخاب کن و سلول‌های ۱، ۲A و ۲B را به‌ترتیب اجرا کن.</p>
@@ -405,8 +412,8 @@
           </ol>
           <details id="local-scoring">
             <summary>اجرای محلی بدون کولب</summary>
-            <p>هر دو مدل را در Ollama آماده کنید. از ریشهٔ پروژه با وابستگی‌های توسعه و بستهٔ دانلودشده به نام <bdi>pilot.zip</bdi> اجرا کنید.</p>
-            <code dir="ltr">python app/static/research/run_validation_scores.py pilot.zip --output pilot-scores.json</code>
+            <p>هر دو مدل را در Ollama آماده کنید. از ریشهٔ پروژه با وابستگی‌های توسعه و بستهٔ دانلودشده به نام <bdi id="gis-zip">pilot.zip</bdi> اجرا کنید.</p>
+            <code dir="ltr" id="gis-command">python app/static/research/run_validation_scores.py pilot.zip --output pilot-scores.json</code>
             <p>فایل خروجی را همین‌جا باز کنید. عکس و فایل امتیازها را در مخزن عمومی قرار ندهید.</p>
           </details>
           <p id="gis-status" role="status"></p>

@@ -169,7 +169,8 @@ def render_html(summary, layers):
             f'<p>پوشش {row["coverage"]:.1%} از {row["reachable_m"]:.1f} متر<br>'
             f'با امتیاز {row["rated_m"]:.1f} متر و بدون امتیاز {row["missing_m"]:.1f} متر</p>'
             + _map(layers[radius], summary['entrance_lonlat'], project) + _detail(row) + '</section>')
-    condition = ' / '.join(str(summary[k]) for k in ('station_id', 'model', 'level', 'indicator') if k in summary)
+    condition = ' / '.join(str(summary[k]) for k in ('station_id', 'dataset_split', 'model', 'level', 'indicator')
+                           if k in summary)
     return f"""<!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
@@ -197,7 +198,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('network', type=Path)
     parser.add_argument('--output', required=True, type=Path)
-    parser.add_argument('--report', type=Path, help='Dashboard pilot-report.json')
+    parser.add_argument('--report', type=Path, help='Dashboard pilot-report.json or main-report.json')
     parser.add_argument('--model', choices=MODELS)
     parser.add_argument('--level', choices=PROMPT_LEVELS)
     parser.add_argument('--indicator', choices=INDICATORS, default='overall_quality')

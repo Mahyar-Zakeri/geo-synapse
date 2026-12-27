@@ -27,8 +27,12 @@ function applyTheme(theme) {
 
 'use strict';
 const $ = s => document.querySelector(s);
+const params = new URLSearchParams(location.search);
+const pinned = params.has('cohort_id');
+const requested = params.get('station');
+const cohort = params.get('cohort_id');
+const cohortQuery = pinned ? '?cohort_id='+encodeURIComponent(cohort) : '';
 let images=[];
-let activeQuery='';
 let submitting=false;
 let loadSequence=0;
 function notice(message,error=false){const el=$('#notice');el.textContent=message;el.hidden=false;el.classList.toggle('error',error);}
@@ -53,13 +57,13 @@ async function loadImages(){
   select.replaceChildren();
   showImage();
   clearRatings();
+  if(pinned && (!station || station!==requested || !cohort ||
+      params.getAll('cohort_id').length!==1 || params.getAll('station').length!==1)) {
+    throw new Error('پیوند مجموعهٔ ثابت معتبر نیست یا ایستگاه در دسترس نیست. پیوند را با پژوهشگر بررسی کنید.');
+  }
   if(!station) return;
-  const params=new URLSearchParams(location.search);
-  const cohort=params.get('cohort_id');
-  const query=cohort && params.get('station')===station ? '?cohort_id='+encodeURIComponent(cohort) : '';
-  const data=await api('/api/stations/'+encodeURIComponent(station)+'/survey-images'+query);
+  const data=await api('/api/stations/'+encodeURIComponent(station)+'/survey-images'+cohortQuery);
   if(id!==loadSequence) return;
-  activeQuery=query;
   images=data.images;
   for(const image of images) select.add(new Option(`${image.point_id} · جهت ${image.azimuth_heading} درجه`,image.image_id));
   showImage();
@@ -78,7 +82,7 @@ $('#survey-form').addEventListener('submit',async e=>{
     const values=Object.fromEntries(new FormData(form));
     const data={image_id:$('#survey-image').value,evaluator_type:values.evaluator_type,evaluator_id:values.evaluator_id,consent:form.elements.consent.checked,overall_quality:values.overall_quality==='null'?null:Number(values.overall_quality),visual_evidence_summary:values.visual_evidence_summary};
     document.querySelectorAll('[data-index]').forEach(el=>{const key=el.dataset.index;const score=values[key+'_score'];data[key]={score:score==='null'?null:Number(score),is_judgeable:score!=='null',reason:values[key+'_reason']};});
-    await api('/api/evaluations/submit'+activeQuery,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    await api('/api/evaluations/submit'+cohortQuery,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
     notice('ارزیابی شما ثبت شد. برای تصویر بعدی از همان کد ناشناس استفاده کنید.');
     // Retain the rater's anonymous code, group and consent; clear image-specific answers.
     clearRatings();
@@ -87,19 +91,20 @@ $('#survey-form').addEventListener('submit',async e=>{
     window.scrollTo({top:0,behavior:'smooth'});
   }catch(error){notice(error.message,true);}finally{
     submitting=false;
-    $('#station').disabled=false;
+    $('#station').disabled=pinned;
     $('#survey-image').disabled=false;
     showImage();
   }
 });
 (async()=>{
   initTheme();
+  $('#station').disabled=pinned;
+  showImage();
   try {
     const data=await api('/api/stations');
-    for(const station of data.stations.filter(s=>!s.archived)) {
+    for(const station of data.stations.filter(s=>!s.archived && (!pinned || s.station_id===requested))) {
       $('#station').add(new Option(station.station_name_fa,station.station_id));
     }
-    const requested=new URLSearchParams(location.search).get('station');
     if(requested && [...$('#station').options].some(option=>option.value===requested)) $('#station').value=requested;
     await loadImages();
   } catch(error) {notice(error.message,true);}
