@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+import csv
 import json
 import math
 from pathlib import Path
@@ -63,6 +64,25 @@ class TeatrAuditTests(unittest.TestCase):
             self.assertTrue(51.40095 < x < 51.4098 and 35.6976 < y < 35.7049)
         self.assertEqual(len(ids), 112)
         self.assertAlmostEqual(total, summary['scenarios'][-1]['reachable_m'])
+
+    def test_field_sheet_contains_no_observations_or_assumed_permissions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / 'exports'
+            export(out)
+            with (out / 'fieldwork.csv').open(encoding='utf-8-sig', newline='') as f:
+                rows = list(csv.DictReader(f))
+            points = json.loads((out / 'targets.geojson').read_bytes())['features']
+            self.assertEqual(len({r['target_id'] for r in rows}), 112)
+            for row, point in zip(rows, points, strict=True):
+                self.assertEqual(row['target_id'], point['properties']['target_id'])
+                self.assertEqual(row['status'], 'verify_before_capture')
+                self.assertEqual(int(row['mapped_crossing']), point['properties']['crossing'])
+                self.assertAlmostEqual(float(row['planned_lon']), point['geometry']['coordinates'][0])
+                self.assertAlmostEqual(float(row['planned_lat']), point['geometry']['coordinates'][1])
+                self.assertIn('ODbL', row['attribution'])
+                for key in ('actual_lat', 'actual_lon', 'visible_start_m', 'visible_end_m',
+                            'image_id', 'visit_date', 'rights_confirmed', 'privacy_checked'):
+                    self.assertEqual(row[key], '')
 
     def test_frozen_snapshot_and_export(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -44,3 +44,4 @@ URBAN_EXPERT-*.csv
 *lighting*-report.json
 *.gguf
 *.parquet
+*fieldwork*.csv

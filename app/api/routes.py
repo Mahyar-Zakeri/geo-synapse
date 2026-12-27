@@ -38,12 +38,13 @@ router = APIRouter(prefix='/api')
 @lru_cache(maxsize=1)
 def _public_teatr():
     """Only the fixed, attributed OSM snapshot. Never include workspace records."""
-    from app.services.teatr_audit import SNAPSHOT, documents
+    from app.services.teatr_audit import SNAPSHOT, documents, field_sheet
     files, html = documents()
     stream = io.BytesIO()
     with ZipFile(stream, 'w', compression=ZIP_DEFLATED) as z:
         for name, data in files.items():
             z.writestr(name, json.dumps(data, ensure_ascii=False, allow_nan=False))
+        z.writestr('fieldwork.csv', field_sheet(files['targets.geojson']).encode('utf-8-sig'))
         z.writestr('report.html', html)
         z.writestr('README.md', SNAPSHOT.with_name('README.md').read_bytes())
         z.writestr('teatr.xml', SNAPSHOT.read_bytes())

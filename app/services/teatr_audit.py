@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Reproduce an OSM-only fieldwork plan on a fixed public Teatr-e Shahr extract."""
 import argparse
+import csv
+import io
 from collections import Counter
 import hashlib
 from itertools import pairwise
@@ -103,6 +105,26 @@ def audit(snapshot=SNAPSHOT):
     return summary, layers, plan, dict(type='FeatureCollection', features=entrances), draft
 
 
+def field_sheet(plan):
+    """Leave every observed field blank until a visit, including evidence and rights."""
+    stream = io.StringIO(newline='')
+    fields = ['target_id', 'segment_id', 'planned_lat', 'planned_lon', 'plan_start_m', 'plan_end_m',
+              'mapped_crossing', 'status', 'visit_date', 'actual_lat', 'actual_lon', 'sidewalk_side',
+              'reviewed_segment_id', 'visible_start_m', 'visible_end_m', 'image_id', 'heading_deg',
+              'privacy_checked', 'rights_confirmed', 'exclusion_reason', 'source_url', 'attribution']
+    writer = csv.DictWriter(stream, fieldnames=fields, lineterminator='\n')
+    writer.writeheader()
+    for feature in plan['features']:
+        point = feature['properties']
+        lon, lat = feature['geometry']['coordinates']
+        writer.writerow(dict(target_id=point['target_id'], segment_id=point['segment_id'],
+                             planned_lat=f'{lat:.7f}', planned_lon=f'{lon:.7f}',
+                             plan_start_m=f"{point['start_m']:.3f}", plan_end_m=f"{point['end_m']:.3f}",
+                             mapped_crossing=int(point['crossing']), status=point['status'],
+                             source_url=point['route_id'], attribution=point['attribution']))
+    return stream.getvalue()
+
+
 def documents():
     summary, layers, plan, entrances, draft = audit()
     files = {'summary.json': summary, 'entrances.geojson': entrances, 'targets.geojson': plan,
@@ -116,6 +138,7 @@ def export(directory):
     directory.mkdir(parents=True, exist_ok=False)
     for name, data in files.items():
         (directory / name).write_text(json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2), encoding='utf-8')
+    (directory / 'fieldwork.csv').write_bytes(field_sheet(files['targets.geojson']).encode('utf-8-sig'))
     (directory / 'report.html').write_text(html, encoding='utf-8')
 
 

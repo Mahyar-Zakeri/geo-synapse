@@ -135,6 +135,7 @@ def main():
                     page.locator('#open-walks-download').click()
                 with ZipFile(map_zip.value.path()) as z:
                     assert len(json.loads(z.read('targets.geojson'))['features']) == 112
+                    assert len(z.read('fieldwork.csv').decode('utf-8-sig').splitlines()) == 113
                     assert z.testzip() is None
                     assert not any(name.endswith('.jpg') for name in z.namelist())
                 with page.expect_popup() as opened:

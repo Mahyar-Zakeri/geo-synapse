@@ -26,10 +26,12 @@ jobs:
         run: |
           python -m pip install -r requirements-dev.txt -r requirements-segmentation.txt
           python -m pip check
-      - name: Run synthetic research tests
+      - name: Run offline research checks
         run: |
           python -m unittest discover -s tests -v
           python -m app.services.network_service docs/examples/network.json --output artifacts/walk-demo
+          python -m app.services.teatr_audit --output artifacts/teatr
+          python -m app.services.stop_audit docs/open-data/stops/selected.csv docs/open-data/stops --output artifacts/stop-audit.json
       - name: Exercise Persian desktop and mobile workflows
         run: |
           python -m playwright install --with-deps --only-shell chromium
