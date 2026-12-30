@@ -9,7 +9,7 @@ from app.models.evaluation import EvaluationOutput, LEGACY_PROMPT_LEVELS, PROMPT
 from app.prompts.base_prompt import BASE_PROMPT_SYSTEM
 from app.prompts.expert_prompt import EXPERT_PROMPT_SYSTEM
 from app.prompts.guided_prompt import GUIDED_PROMPT_SYSTEM
-from app.prompts.rubrics import INDICES_METADATA
+from app.prompts.rubrics import INDICES_METADATA, RUBRIC_VERSION
 from app.repository import now
 from app.services.remote_imagery_service import ProviderError
 
@@ -110,7 +110,7 @@ def evaluate_prompts(image, repo, settings, levels=PROMPT_LEVELS):
             output, version = evaluate(content, prompt_type, settings)
         except ProviderError as error:
             raise ProviderError(f'پرامپت {level_names[prompt_type]} — {error}') from None
-        records.append(dict(output, image_id=image['image_id'], evaluator_type='MLLM_' + prompt_type,
+        records.append(dict(output, rubric_version=RUBRIC_VERSION, image_id=image['image_id'], evaluator_type='MLLM_' + prompt_type,
             evaluator_id=settings.ai_backend, run_id=run_id, run_config=config,
             model_version=version, prompt_text=PROMPTS[prompt_type], image_sha256=image['stored_sha256'],
             dataset_split=image['dataset_split'], created_at=now()))

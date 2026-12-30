@@ -4,9 +4,13 @@ GeoSynapse is a Persian-language research dashboard for evaluating pedestrian co
 
 The default study is **Valiasr Metro (Teatr-e Shahr)** at Valiasr and Enghelab. Its map center is `35.7012551, 51.4052694` and its displayed radius is 100 m. Meydan-e Valiasr Metro appears as a separate station in the transit layer. [Valiasr Metro station](https://www.openstreetmap.org/node/5162910432)
 
+## برداشت از روی نقشه
+
+در [راهنمای برداشت مسیر](docs/FIELD_WORKFLOW_FA.md) مراحل انتخاب مترو یا BRT، تأیید ایستگاه، ساخت بافر شبکه، ویرایش نقاط، انتخاب یک جهت از چهار تصویر و تأیید سه نمای پیاده‌رو آمده است. صفحهٔ اصلی `/` به این فرایند اختصاص دارد. ارزیابی هر نما با [پنج شاخص کالبدی و پنج شاخص بصری](docs/PROPOSAL_SCORING_FA.md) بعد از تأیید فعال می‌شود. برای کار با داده‌های قبلی و ابزارهای پژوهشی به `/research` بروید.
+
 ## مسیر پژوهش و اجرای محلی
 
-برای شروع، [برنامهٔ پژوهش و معیار پایان هر مرحله](docs/RESEARCH_PLAN_FA.md) را ببینید. می‌توانید عکس‌های مجاز برداشت میدانی را در داشبورد ثبت و با مدل‌های محلی کار کنید. گزینهٔ «ثبت و جابه‌جایی نقطه بدون پیش‌نمایش گوگل» در بالای نقشه است.
+برای شروع، [برنامهٔ پژوهش و معیار پایان هر مرحله](docs/RESEARCH_PLAN_FA.md) را ببینید. می‌توانید عکس‌های مجاز برداشت میدانی را در داشبورد ثبت و با مدل‌های محلی کار کنید. گزینهٔ «ثبت و جابه‌جایی نقطه بدون پیش‌نمایش گوگل» در داشبورد پژوهش در بالای نقشه است.
 
 | هدف | راهنما |
 |---|---|
@@ -44,7 +48,7 @@ python -m app.services.stop_audit docs/open-data/stops/selected.csv docs/open-da
 
 برای مشاهدهٔ محدوده‌های ۱۰۰، ۲۰۰ و ۳۰۰ متری، فایل `artifacts/teatr/report.html` را باز کنید. برگهٔ `fieldwork.csv` و لایه‌های QGIS همراه آن هستند. در مدل ۳۰۰ متری، مجموع ۲٬۰۹۶٫۴ متر از مسیرهای ثبت‌شده به هفت ورودی وصل‌اند. طول دارای نمرهٔ تأییدشده صفر است و نمرهٔ ایستگاه هنوز معلوم نیست. منبع هندسه © [مشارکت‌کنندگان OpenStreetMap](https://www.openstreetmap.org/copyright) با مجوز ODbL 1.0 است.
 
-## برداشت پیاده‌رو با انتخاب عکس
+## برداشت پیاده‌رو با انتخاب عکس در داشبورد پژوهش
 
 ۱. در **گردآوری تصاویر**، یک نقطه را انتخاب کنید و زیر مختصات روی **انتخاب جهت پیاده‌رو** بزنید. هنگام افزودن یا جابه‌جایی نقطه، همین پنجره خودکار باز می‌شود. اگر فقط مکان را می‌خواهید، دکمهٔ ثبت موقعیت را بزنید.
 
@@ -74,7 +78,7 @@ Copy-Item .env.example .env   # only for a new checkout without .env
 .\.venv\Scripts\python run.py
 ```
 
-On Linux and macOS, use `.venv/bin/python` and copy the environment file with `cp`. Open [the dashboard](http://127.0.0.1:8010/) or the [human rating form](http://127.0.0.1:8010/survey).
+On Linux and macOS, use `.venv/bin/python` and copy the environment file with `cp`. Open [the station map](http://127.0.0.1:8010/), [the research dashboard](http://127.0.0.1:8010/research) or the [human rating form](http://127.0.0.1:8010/survey).
 
 `DATA_DIR` contains the SQLite database, custom points, and uploaded images. Back up the entire runtime directory with the app stopped. `STATIONS_FILE` points to a directory of station definitions or a single legacy JSON file.
 

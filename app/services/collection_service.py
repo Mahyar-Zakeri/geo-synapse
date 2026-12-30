@@ -1,10 +1,12 @@
 """Image ingestion, provenance, quality control and per-source coverage ledger."""
 import hashlib
 import io
+import json
 import math
 import re
 import sqlite3
 import warnings
+from threading import RLock
 from collections import Counter, defaultdict
 from datetime import date, datetime
 from uuid import uuid4
@@ -21,10 +23,31 @@ class DuplicateImage(ValueError):
     pass
 
 
+def check_capture_conflicts(db, sid, pid, pano, hashes, *, only_batches=False):
+    """Block panorama and image reuse in both the field and legacy collection paths."""
+    sql = """SELECT station_id, point_id, sha256,
+            json_extract(payload,'$.panorama_id') AS pano,
+            json_extract(payload,'$.original_sha256') AS original,
+            json_extract(payload,'$.stored_sha256') AS stored,
+            json_extract(payload,'$.directed_capture.plan.cardinal_sha256') AS compass
+            FROM images"""
+    if only_batches:
+        sql += " WHERE json_extract(payload,'$.field_batch') IS NOT NULL"
+    for row in db.execute(sql):
+        if (row['station_id'], row['point_id']) == (sid, pid):
+            raise DuplicateImage('این نقطه تصویر دارد. ابتدا برداشت فعلی را بازبینی کنید.')
+        if ((pano and row['pano'] == pano)
+                or hashes.intersection((row['sha256'], row['original'], row['stored']))
+                or (row['compass'] and hashes.intersection(json.loads(row['compass']).values()))):
+            raise DuplicateImage(f"تصویر یا پانوراما قبلاً برای نقطهٔ {row['point_id']} ثبت شده است.")
+
+
 class CollectionService:
     def __init__(self, repo, registry, settings):
         self.repo, self.registry, self.settings = repo, registry, settings
         self.sidewalk_previews = {}
+        self.field_previews = {}
+        self.field_lock = RLock()
         self.busy_captures = set()
         settings.upload_dir.mkdir(parents=True, exist_ok=True)
 
@@ -107,6 +130,61 @@ class CollectionService:
     def register(self, content, point, source, heading, source_url, image_latitude, image_longitude,
                  attribution, license_note, captured_at=None, panorama_id=None, *, camera_location_source=None,
                  directed_capture=None):
+        if point.get('field_route'):
+            raise ValueError('برای این نقطه از برداشت چهار جهت و سه نمای پیاده‌رو استفاده کنید.')
+        record, jpeg = self.prepare_image(
+            content, point, source, heading, source_url, image_latitude, image_longitude,
+            attribution, license_note, captured_at, panorama_id,
+            camera_location_source=camera_location_source, directed_capture=directed_capture)
+        if jpeg is None:
+            return record, True
+        with self.field_lock:
+            current = self.registry.point(point['station_id'], point['point_id'])
+            if current.get('field_route') or any(current[k] != point[k] for k in ('latitude', 'longitude')):
+                raise ValueError('نقطه در حین دریافت تصویر تغییر کرده است. دریافت را تکرار کنید.')
+            with self.repo.connect() as db:
+                check_capture_conflicts(
+                    db, point['station_id'], point['point_id'], panorama_id,
+                    {record[k] for k in ('sha256', 'original_sha256', 'stored_sha256')}, only_batches=True)
+            path = self.settings.upload_dir / record['file_name']
+            path.write_bytes(jpeg)
+            try:
+                self.repo.add_image(record)
+            except sqlite3.IntegrityError:
+                path.unlink(missing_ok=True)
+                raise DuplicateImage('تصویر هم‌زمان در درخواست دیگری ثبت شد؛ فهرست را تازه کنید.') from None
+            if source in SOURCES:
+                self.repo.add_check(point['station_id'], point['point_id'], source, 'AVAILABLE', 'تصویر دریافت شد؛ کنترل کیفیت در انتظار است.', evidence_url=source_url)
+        return record, False
+
+    def decode_photo(self, content):
+        """Use the same validation and decoded pixel identity for previews and records."""
+        if len(content) > self.settings.max_upload_bytes:
+            raise ValueError('حجم تصویر بیش از حد مجاز است.')
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter('error', Image.DecompressionBombWarning)
+                with Image.open(io.BytesIO(content)) as original:
+                    if original.format not in ('JPEG', 'PNG', 'WEBP'):
+                        raise ValueError('فقط JPEG، PNG و WebP پذیرفته می‌شود.')
+                    original.verify()
+                with Image.open(io.BytesIO(content)) as original:
+                    image = ImageOps.exif_transpose(original).convert('RGB')
+                    image.load()
+            if min(image.size) < self.settings.min_image_dimension:
+                raise ValueError('وضوح تصویر کمتر از حد مجاز است.')
+            contrast = max(ImageStat.Stat(image).stddev)
+            if contrast < 2:
+                raise ValueError('تصویر تقریباً خالی یا تک‌رنگ است.')
+        except (UnidentifiedImageError, OSError, Image.DecompressionBombError, Image.DecompressionBombWarning):
+            raise ValueError('فایل یک تصویر سالم و قابل پردازش نیست.') from None
+        digest = hashlib.sha256(image.size[0].to_bytes(4, 'big') + image.size[1].to_bytes(4, 'big') + image.tobytes()).hexdigest()
+        return image, contrast, digest
+
+    def prepare_image(self, content, point, source, heading, source_url, image_latitude, image_longitude,
+                 attribution, license_note, captured_at=None, panorama_id=None, *, camera_location_source=None,
+                 directed_capture=None):
+        """Validate a shot and return its metadata and JPEG, without writing either."""
         if self.registry.archived(point['station_id']):
             raise ValueError('این جانمایی آرشیوی است. تصویر را در ایستگاه مطالعهٔ فعال ثبت کنید.')
         if source == 'FIELD_PHOTO':
@@ -138,45 +216,27 @@ class CollectionService:
                     date.fromisoformat(captured_at + {4:'-01-01',7:'-01',10:''}[len(captured_at)])
             except (ValueError,KeyError):
                 raise ValueError('تاریخ تصویر معتبر نیست.') from None
-        if len(content) > self.settings.max_upload_bytes:
-            raise ValueError('حجم تصویر بیش از حد مجاز است.')
-        try:
-            with warnings.catch_warnings():
-                warnings.simplefilter('error', Image.DecompressionBombWarning)
-                with Image.open(io.BytesIO(content)) as original:
-                    if original.format not in ('JPEG', 'PNG', 'WEBP'):
-                        raise ValueError('فقط JPEG، PNG و WebP پذیرفته می‌شود.')
-                    original.verify()
-                with Image.open(io.BytesIO(content)) as original:
-                    image = ImageOps.exif_transpose(original).convert('RGB')
-                    image.load()
-            if min(image.size) < self.settings.min_image_dimension:
-                raise ValueError('وضوح تصویر کمتر از حد مجاز است.')
-            contrast = max(ImageStat.Stat(image).stddev)
-            if contrast < 2:
-                raise ValueError('تصویر تقریباً خالی یا تک‌رنگ است.')
-        except (UnidentifiedImageError, OSError, Image.DecompressionBombError, Image.DecompressionBombWarning):
-            raise ValueError('فایل یک تصویر سالم و قابل پردازش نیست.') from None
-        digest = hashlib.sha256(image.size[0].to_bytes(4, 'big') + image.size[1].to_bytes(4, 'big') + image.tobytes()).hexdigest()
+        image, contrast, digest = self.decode_photo(content)
         existing = self.repo.by_hash(digest)
         if existing:
             if existing.get('directed_capture') != directed_capture:
                 raise DuplicateImage('این عکس با برداشت دیگری یکسان است و دوباره ثبت نشد.')
             if existing['station_id'] == point['station_id'] and existing['point_id'] == point['point_id'] and existing['source'] == source and existing['azimuth_heading'] == heading:
-                return existing, True
+                return existing, None
             if source == 'GOOGLE_STREETVIEW' and existing['station_id'] == point['station_id'] and existing['point_id'] != point['point_id']:
                 raise DuplicateImage(f"همین تصویر قبلاً برای نقطهٔ {existing['point_id']} ثبت شده است.")
             raise DuplicateImage('این تصویر قبلاً برای ایستگاه، نقطه، منبع یا جهت دیگری ثبت شده است.')
         image_id = 'IMG_' + uuid4().hex
         filename = image_id + '.jpg'
-        path = self.settings.upload_dir / filename
-        image.save(path, 'JPEG', quality=95)
+        buffer = io.BytesIO()
+        image.save(buffer, 'JPEG', quality=95)
+        jpeg = buffer.getvalue()
         record = dict(image_id=image_id, **point, source=source, source_url=source_url,
             azimuth_heading=heading, image_latitude=image_latitude, image_longitude=image_longitude,
             coordinate_offset_meters=round(offset, 2), captured_at=captured_at or None, collected_at=now(),
             attribution=attribution.strip(), license_note=license_note.strip(), panorama_id=panorama_id,
             sha256=digest, original_sha256=hashlib.sha256(content).hexdigest(),
-            stored_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+            stored_sha256=hashlib.sha256(jpeg).hexdigest(),
             width=image.width, height=image.height, contrast=round(contrast, 2),
             quality_warnings=['کنتراست کم؛ خوانایی کنترل شود.'] if contrast < 15 else [],
             file_name=filename, file_url='/uploads/' + filename, review_status='PENDING_REVIEW', dataset_split='pilot')
@@ -184,14 +244,7 @@ class CollectionService:
             record['camera_location_source'] = camera_location_source
         if directed_capture:
             record['directed_capture'] = directed_capture
-        try:
-            self.repo.add_image(record)
-        except sqlite3.IntegrityError:
-            path.unlink(missing_ok=True)
-            raise DuplicateImage('تصویر هم‌زمان در درخواست دیگری ثبت شد؛ فهرست را تازه کنید.') from None
-        if source in SOURCES:
-            self.repo.add_check(point['station_id'], point['point_id'], source, 'AVAILABLE', 'تصویر دریافت شد؛ کنترل کیفیت در انتظار است.', evidence_url=source_url)
-        return record, False
+        return record, jpeg
 
     def review(self, image_id, review):
         image = self.repo.image(image_id)

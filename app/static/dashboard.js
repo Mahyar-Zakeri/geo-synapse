@@ -2421,25 +2421,24 @@ async function submitDialog(form, action) {
     ]);
     state.settings = settings;
     state.rubrics = rubrics;
-    for (const [category, label] of [['physical', 'کالبدی'], ['visual', 'بصری']]) {
-      const group = document.createElement('optgroup');
-      group.label = label;
-      for (const [key, index] of Object.entries(rubrics)) {
-        if (index.category === category) group.append(new Option(index.name_fa, key));
+    for (const [category, label] of [['physical', 'کیفیت کالبدی'], ['visual', 'کیفیت بصری']]) {
+      const indices = Object.entries(rubrics).filter(([, index]) => index.category === category);
+      for (const selector of ['#gis-indicator', '#indicator', '#benchmark-indicator']) {
+        const group = document.createElement('optgroup');
+        group.label = label;
+        for (const [key, index] of indices) group.append(new Option(index.name_fa, key));
+        $(selector).append(group);
       }
-      $('#gis-indicator').append(group);
+      const section = document.createElement('section');
+      section.innerHTML = `<h2>${label}</h2><div class="rubrics-grid">${indices.map(([, index]) => `
+        <details class="panel"><summary>${esc(index.name_fa)}</summary>
+          <ol>${Object.values(index.rubric).map(level => `<li>${esc(level)}</li>`).join('')}</ol>
+        </details>`).join('')}</div>`;
+      $('#rubric-list').append(section);
     }
-    for (const [key, index] of Object.entries(rubrics)) {
-      $('#indicator').add(new Option(index.name_fa, key));
-      $('#benchmark-indicator').add(new Option(index.name_fa, key));
-    }
-    $('#rubric-list').innerHTML = Object.values(rubrics).map(index => `
-      <details class="panel"><summary>${esc(index.name_fa)}</summary>
-        <ol>${Object.values(index.rubric).map(level => `<li>${esc(level)}</li>`).join('')}</ol>
-      </details>
-    `).join('');
     await loadTransitStations();
-    await setStations(stationsData.stations);
+    const requestedStation = new URLSearchParams(location.search).get('station');
+    await setStations(stationsData.stations, stationsData.stations.find(s => s.station_id === requestedStation)?.station_id);
     if (state.station?.primary_study && state.points.length === 1) selectPoint(state.points[0].point_id);
   } catch(error) {
     notice(error.message, true);

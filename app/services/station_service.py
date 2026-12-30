@@ -35,6 +35,8 @@ class StationRegistry:
         self.data_dir = Path(data_dir) if data_dir is not None else None
         self.stations = []
         self.station_file_map = {}
+        if not self.path.exists() and self.path.suffix.lower() != '.json':
+            self.path.mkdir(parents=True, exist_ok=True)
         self.stations_dir = self.path if self.path.is_dir() else self.path.parent
 
         if self.path.is_dir():

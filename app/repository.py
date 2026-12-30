@@ -78,6 +78,13 @@ class Repository:
                     id TEXT PRIMARY KEY, station_id TEXT NOT NULL, point_id TEXT NOT NULL,
                     sha256 TEXT NOT NULL UNIQUE, payload TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS image_station ON images(station_id, point_id);
+                CREATE TABLE IF NOT EXISTS field_workspaces (
+                    station_id TEXT PRIMARY KEY, payload TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS field_exclusions (
+                    station_id TEXT NOT NULL, latitude REAL NOT NULL, longitude REAL NOT NULL,
+                    PRIMARY KEY(station_id,latitude,longitude));
+                CREATE TABLE IF NOT EXISTS field_notes (
+                    image_id TEXT PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE, payload TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS checks (
                     id INTEGER PRIMARY KEY, station_id TEXT NOT NULL, point_id TEXT NOT NULL,
                     source TEXT NOT NULL, payload TEXT NOT NULL);
@@ -310,7 +317,7 @@ class Repository:
                 raise ValueError('تصاویر تغییر کرده‌اند. صفحه را تازه کنید.')
             db.execute('DELETE FROM evaluations WHERE image_id IN (SELECT id FROM images WHERE station_id=?)',
                        (station_id,))
-            for table in ('images', 'checks', 'validation_cohorts', 'station_versions'):
+            for table in ('images', 'checks', 'validation_cohorts', 'station_versions', 'field_workspaces', 'field_exclusions'):
                 db.execute(f'DELETE FROM {table} WHERE station_id=?', (station_id,))
             db.execute('INSERT INTO audit(created_at,event,payload) VALUES (?,?,?)',
                        (now(), 'station_deleted', json.dumps(dict(station_id=station_id,
