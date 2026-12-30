@@ -91,6 +91,30 @@ class FieldWorkspaceTests(unittest.TestCase):
         self.assertEqual(self.client.post(BASE + '/center', json=IDENTITY).status_code, 409)
         self.assertEqual(self.client.post(BASE + '/field-confirm', json=dict(CONFIRM, transit='metro')).status_code, 409)
 
+    def test_unreadable_points_cannot_be_replaced_by_sampling_or_editing(self):
+        version = self.plan()
+        path = self.app.state.collection.registry.custom_points_path('S1')
+        for stored in (b'[{"point_id":', b'{}', b'[null]', b'\xff'):
+            with self.subTest(stored=stored):
+                path.write_bytes(stored)
+                responses = [
+                    self.client.post(BASE + '/field-samples', json=dict(version=version)),
+                    self.client.post(BASE + '/field-points', json=dict(
+                        version=version, latitude=35.0002, longitude=51)),
+                    self.client.delete(BASE + '/custom-points'),
+                ]
+                self.assertEqual(path.read_bytes(), stored)
+                for response in responses:
+                    self.assertEqual(response.status_code, 503)
+                    self.assertIn('نقاط', response.json()['detail'])
+        path.write_bytes(b'[]')
+        with patch.object(Path, 'read_text', side_effect=PermissionError):
+            result = self.client.post(BASE + '/field-samples', json=dict(version=version))
+        self.assertEqual(result.status_code, 503)
+        self.assertEqual(path.read_bytes(), b'[]')
+        self.client.post(BASE + '/field-samples', json=dict(version=version)).raise_for_status()
+        self.assertEqual(len(self.workspace()['points']), 4)
+
     def test_click_drag_snap_spacing_revision_and_delete(self):
         url = BASE + '/field-points'
         click = dict(version=self.plan(), latitude=35.0002, longitude=51.00005)

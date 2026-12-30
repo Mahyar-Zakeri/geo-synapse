@@ -11,6 +11,10 @@ from app.services.sampling_service import haversine_distance
 _KEEP_PANORAMA = object()
 
 
+class PointStorageError(RuntimeError):
+    """Existing samples could not be read safely for a read-modify-write operation."""
+
+
 def validate_coordinates(lat, lon):
     """Ensure coordinates are valid finite WGS84 decimal degrees."""
     try:
@@ -169,14 +173,23 @@ class StationRegistry:
         return data_dir / f"custom_points_{station_id}.json"
 
     def load_custom_points(self, station_id):
-        """Load user-created points from local storage file."""
+        """Only a missing file means the station has no saved points yet."""
         path = self.custom_points_path(station_id)
-        if path.exists():
-            try:
-                return json.loads(path.read_text(encoding='utf-8'))
-            except Exception:
-                return []
-        return []
+        try:
+            points = json.loads(path.read_text(encoding='utf-8'))
+            if not isinstance(points, list) or any(
+                not isinstance(p, dict) or not {'point_id', 'latitude', 'longitude'} <= p.keys()
+                for p in points
+            ):
+                raise ValueError('Invalid sampling point list')
+        except FileNotFoundError:
+            return []
+        except (OSError, ValueError) as error:
+            raise PointStorageError(
+                'فایل نقاط ایستگاه خوانده نشد. برای حفظ داده‌ها، عملیات متوقف شد. '
+                'دسترسی و محتوای فایل را بررسی کنید.'
+            ) from error
+        return points
 
     def save_custom_points(self, station_id, points):
         """Persist user-created points to local storage file."""

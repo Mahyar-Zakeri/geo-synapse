@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from app.config import settings
 from app.repository import Repository
-from app.services.station_service import StationRegistry
+from app.services.station_service import PointStorageError, StationRegistry
 from app.services.collection_service import CollectionService, DuplicateImage
 from app.services.point_text_service import POINT_TEXT_PROMPTS, POINT_TEXT_RULES
 from app.services.remote_imagery_service import ProviderError
@@ -43,6 +43,10 @@ def create_app(config=settings):
     @app.exception_handler(ValueError)
     async def invalid(request, error):
         return JSONResponse(status_code=422,content={'detail':str(error)})
+
+    @app.exception_handler(PointStorageError)
+    async def unavailable_points(request, error):
+        return JSONResponse(status_code=503, content={'detail': str(error)})
 
     @app.exception_handler(DuplicateImage)
     async def duplicate(request, error):
