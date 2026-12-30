@@ -7,12 +7,14 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from app.config import settings
 from app.repository import Repository
-from app.services.station_service import StationRegistry
+from app.services.station_service import PointStorageError, StationRegistry
 from app.services.collection_service import CollectionService, DuplicateImage
 from app.services.point_text_service import POINT_TEXT_PROMPTS, POINT_TEXT_RULES
 from app.services.remote_imagery_service import ProviderError
 from app.prompts.rubrics import INDICES_METADATA
 from app.api.routes import router
+from app.api.field_workspace import router as workspace_router
+from app.api.field_capture import router as capture_router
 
 BASE = Path(__file__).resolve().parent
 
@@ -30,7 +32,7 @@ def create_app(config=settings):
     templates = Jinja2Templates(directory=BASE/'templates')
     asset_versions = {
         name: sha256((BASE / 'static' / name).read_bytes()).hexdigest()[:12]
-        for name in ('styles.css', 'dashboard.js', 'research/point-text-colab.ipynb',
+        for name in ('field_survey.css', 'field.css', 'field.js', 'field_images.js', 'survey.js', 'styles.css', 'dashboard.js', 'research/point-text-colab.ipynb',
                      'research/run_point_text.py', 'research/run_validation_scores.py')
     }
 
@@ -42,6 +44,10 @@ def create_app(config=settings):
     async def invalid(request, error):
         return JSONResponse(status_code=422,content={'detail':str(error)})
 
+    @app.exception_handler(PointStorageError)
+    async def unavailable_points(request, error):
+        return JSONResponse(status_code=503, content={'detail': str(error)})
+
     @app.exception_handler(DuplicateImage)
     async def duplicate(request, error):
         return JSONResponse(status_code=409,content={'detail':str(error)})
@@ -51,6 +57,12 @@ def create_app(config=settings):
         return JSONResponse(status_code=502,content={'detail':str(error)})
 
     @app.get('/',response_class=HTMLResponse)
+    def field(request: Request):
+        return templates.TemplateResponse(request=request, name='field.html', context={
+            'asset_versions': asset_versions,
+        }, headers={'Cache-Control': 'no-cache'})
+
+    @app.get('/research',response_class=HTMLResponse)
     def dashboard(request: Request):
         return templates.TemplateResponse(request=request, name='index.html', context={
             'asset_versions': asset_versions, 'point_text_prompts': POINT_TEXT_PROMPTS,
@@ -59,9 +71,11 @@ def create_app(config=settings):
 
     @app.get('/survey',response_class=HTMLResponse)
     def survey(request: Request):
-        return templates.TemplateResponse(request=request,name='survey.html',context={'indices':INDICES_METADATA})
+        return templates.TemplateResponse(request=request,name='survey.html',context={'indices':INDICES_METADATA, 'asset_versions':asset_versions})
 
     app.include_router(router)
+    app.include_router(workspace_router)
+    app.include_router(capture_router)
     return app
 
 

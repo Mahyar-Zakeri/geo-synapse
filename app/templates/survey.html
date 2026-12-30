@@ -1,13 +1,110 @@
-<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet"><title>ارزیابی مستقل محیط پیاده | GeoSynapse</title><link rel="stylesheet" href="/static/styles.css"><script defer src="/static/survey.js"></script></head>
-<body class="survey-page"><main><div class="survey-topbar"><a class="wordmark" href="/">GeoSynapse<span>فرم ارزیابی انسانی</span></a>
-<button id="theme-toggle" class="quiet button theme-toggle-btn" title="تغییر پوسته تاریک / روشن" aria-label="تغییر پوسته">
-  <span class="theme-icon">🌙</span> <span class="theme-label">حالت تیره</span>
-</button></div><section class="page-heading"><div><div class="eyebrow">مشارکت داوطلبانه در پژوهش</div><h1>آنچه در تصویر می‌بینید، ارزیابی کنید.</h1><p>فقط شواهد قابل مشاهده را در نظر بگیرید. امتیاز ۱ بسیار نامطلوب، ۳ متوسط و ۵ مطلوب است. اگر اطلاعات کافی نیست، «قابل قضاوت نیست» را انتخاب کنید.</p></div></section><div id="notice" role="status" aria-live="polite" hidden></div>
-<form id="survey-form"><section class="panel"><div class="form-grid"><label>ایستگاه<select id="station" required></select></label><label>تصویر<select id="survey-image" required></select></label><label>گروه ارزیاب<select name="evaluator_type"><option value="CITIZEN">شهروند</option><option value="URBAN_EXPERT">متخصص محیط شهری</option></select></label><label>کد ناشناس شما<input name="evaluator_id" pattern="[A-Za-z0-9_-]{3,80}" required placeholder="مثال: rater_023" dir="ltr"></label></div><p class="hint">نام و اطلاعات هویتی وارد نکنید. برای تمام تصاویر از یک کد ناشناس ثابت استفاده کنید.</p><label class="check-line"><input name="consent" type="checkbox" required>با مشارکت داوطلبانه و استفاده پژوهشی از پاسخ‌ها موافقم.</label></section>
-<section class="panel survey-image-panel"><img id="scene" alt="تصویر منتخب برای ارزیابی مستقل" hidden><p id="scene-empty">این ایستگاه هنوز تصویری در مجموعهٔ اعتبارسنجی ندارد.</p></section>
-<section class="panel"><h2>کیفیت کلی مستقل</h2><p>برداشت کلی خود از محیط قابل مشاهده را ثبت کنید. این امتیاز را از میانگین شاخص‌های جزئی محاسبه نکنید.</p><label>امتیاز کلی<select name="overall_quality" required><option value="">انتخاب کنید</option><option value="null">قابل قضاوت نیست</option>{% for n in range(1,6) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select></label><label>شواهد اصلی در تصویر<textarea name="visual_evidence_summary" required maxlength="4000"></textarea></label></section>
-{% for category, title in [('physical', 'شاخص‌های کالبدی'), ('visual', 'شاخص‌های بصری')] %}<section class="panel"><h2>{{ title }}</h2>{% for key, index in indices.items() if index.category == category %}<div class="rating-block" data-index="{{ key }}"><div><h3>{{ index.name_fa }}</h3><details><summary>راهنمای امتیازدهی</summary>{% for score, description in index.rubric.items() %}<p><b>{{ score }}:</b> {{ description }}</p>{% endfor %}</details></div><label>امتیاز<select name="{{ key }}_score" required><option value="">انتخاب کنید</option><option value="null">قابل قضاوت نیست</option>{% for n in range(1,6) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select></label><label>شاهد قابل مشاهده / دلیل عدم قضاوت<input name="{{ key }}_reason" required maxlength="2000"></label></div>{% endfor %}</section>{% endfor %}
-<button id="submit-survey" type="submit" class="primary">ثبت ارزیابی مستقل</button><p class="hint">پاسخ مدل و امتیاز دیگران در این فرم نمایش داده نمی‌شود.</p></form><footer>پژوهش کیفیت محیط ایستگاه‌های حمل‌ونقل عمومی</footer></main></body></html>
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ارزیابی محیط پیاده | GeoSynapse</title>
+  <link rel="preload" href="/static/vendor/Vazirmatn.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/static/field_survey.css?v={{ asset_versions['field_survey.css'] }}">
+  <script defer src="/static/survey.js?v={{ asset_versions['survey.js'] }}"></script>
+</head>
+<body class="survey-page">
+{% macro score_menu(name, title) -%}
+  <select name="{{ name }}" aria-label="{{ title }}" required>
+    <option value="">انتخاب کنید</option>
+    {% for n in range(1,6) %}<option value="{{ n }}">{{ '۱۲۳۴۵'[n-1] }}</option>{% endfor %}
+    <option value="null">قابل قضاوت نیست</option>
+  </select>
+{%- endmacro %}
+<header>
+  <nav aria-label="ناوبری">
+    <a id="back" href="/">بازگشت به نقشه</a>
+    <b dir="ltr">GeoSynapse</b>
+    <button id="theme-toggle" type="button">حالت تیره</button>
+  </nav>
+</header>
+<main>
+  <h1 id="title">ارزیابی مستقل محیط پیاده</h1>
+  <p id="intro">فقط آنچه را در همین تصویر می‌بینید ارزیابی کنید. امتیازهای دیگران و پاسخ مدل در این فرم نمایش داده نمی‌شوند.</p>
+  <div id="notice" role="status" aria-live="polite" tabindex="-1" hidden></div>
+  <form id="survey-form" autocomplete="off">
+    <section class="panel setup" aria-label="انتخاب تصویر">
+      <div class="pair">
+        <label>ایستگاه<select id="station" required disabled></select></label>
+        <label>تصویر<select id="survey-image" required disabled></select></label>
+      </div>
+      <fieldset id="participant">
+        <legend>مشارکت داوطلبانه در پژوهش</legend>
+        <div class="pair">
+          <label>گروه ارزیاب
+            <select name="evaluator_type">
+              <option value="CITIZEN">شهروند</option>
+              <option value="URBAN_EXPERT">متخصص محیط شهری</option>
+            </select>
+          </label>
+          <label>کد ناشناس شما<input name="evaluator_id" pattern="[A-Za-z0-9_\-]{3,80}" required
+            placeholder="rater_023" dir="ltr" title="۳ تا ۸۰ حرف لاتین، عدد، خط تیره یا زیرخط"></label>
+        </div>
+        <p>نام یا اطلاعات شخصی وارد نکنید. از یک کد ثابت برای همهٔ تصاویر استفاده کنید.</p>
+        <label class="consent"><input name="consent" type="checkbox" required>با مشارکت داوطلبانه و استفادهٔ پژوهشی از پاسخ‌هایم موافقم.</label>
+      </fieldset>
+    </section>
+    <div class="study">
+      <aside class="panel reference" aria-label="تصویر مرجع">
+        <div class="caption">
+          <strong id="photo-label"></strong>
+          <button type="button" id="enlarge" hidden>بزرگ‌نمایی</button>
+        </div>
+        <img id="scene" alt="نمای خیابان برای امتیازدهی" hidden>
+        <p id="scene-empty">در حال دریافت تصویر…</p>
+        <div class="progress">
+          <label for="done">شاخص‌های تکمیل‌شده</label>
+          <progress id="done" max="10" value="0"></progress>
+          <span id="done-label">۰ از ۱۰</span>
+        </div>
+      </aside>
+      <fieldset id="ratings" disabled>
+        <section class="panel">
+          <h2>کیفیت کلی مستقل</h2>
+          <p>برداشت کلی خود از این تصویر را جداگانه ثبت کنید. آن را از میانگین شاخص‌ها به دست نیاورید.</p>
+          <p>۱ بسیار نامطلوب، ۳ متوسط و ۵ مطلوب است. ۲ و ۴ برای وضعیت‌های بینابینی‌اند. اگر شواهد کافی ندارید، «قابل قضاوت نیست» را انتخاب کنید.</p>
+          <label>امتیاز کلی{{ score_menu('overall_quality', 'امتیاز کلی') }}</label>
+          <label>شواهد اصلی در تصویر<textarea name="visual_evidence_summary" required maxlength="4000" rows="2"></textarea></label>
+        </section>
+        {% for category, title in [('physical', 'شاخص‌های کالبدی'), ('visual', 'شاخص‌های بصری')] %}
+        <section class="panel group" data-category="{{ category }}">
+          <h2>{{ title }}</h2>
+          {% if category == 'physical' %}
+          <p>اگر محل تقاطع در قاب نیست، شرایط عبور از تقاطع را «قابل قضاوت نیست» ثبت کنید.</p>
+          {% else %}
+          <p>محصوریت را با توجه به تعادل دید و گشودگی بسنجید. آشفتگی کمتر امتیاز بالاتری می‌گیرد. خلوتی این لحظه را به تمام روز تعمیم ندهید.</p>
+          {% endif %}
+          {% for key, index in indices.items() if index.category == category %}
+          <div class="rating-block" data-index="{{ key }}">
+            <h3>{{ index.name_fa }}</h3>
+            <details>
+              <summary>راهنمای امتیازدهی</summary>
+              {% for score, description in index.rubric.items() %}
+              <p><b>{{ '۱۲۳۴۵'[score-1] }}</b> {{ description }}</p>
+              {% endfor %}
+            </details>
+            <div class="pair">
+              <label>امتیاز{{ score_menu(key + '_score', 'امتیاز ' + index.name_fa) }}</label>
+              <label>شاهد دیداری یا دلیل عدم قضاوت<input name="{{ key }}_reason" required maxlength="2000" aria-label="شاهد یا دلیل برای {{ index.name_fa }}"></label>
+            </div>
+          </div>
+          {% endfor %}
+        </section>
+        {% endfor %}
+        <button id="submit-survey" type="submit" disabled>ثبت ارزیابی مستقل</button>
+      </fieldset>
+    </div>
+  </form>
+  <a id="finish" href="/" hidden>بازگشت به نقطه روی نقشه</a>
+</main>
+<dialog id="zoom" aria-label="نمای بزرگ تصویر">
+  <form method="dialog"><button>بستن تصویر</button></form>
+  <img alt="نمای بزرگ تصویر منتخب">
+</dialog>
+</body>
+</html>

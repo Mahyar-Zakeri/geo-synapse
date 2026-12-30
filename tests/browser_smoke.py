@@ -45,7 +45,7 @@ def main():
                 page=browser.new_page(viewport={'width':1440,'height':1100},device_scale_factor=1)
                 errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
                 page.route('https://**/*',lambda route:route.abort())
-                page.goto(base,wait_until='domcontentloaded')
+                page.goto(base+'/research',wait_until='domcontentloaded')
                 page.wait_for_selector('#points-body tr[data-point]')
                 assert page.locator('html').get_attribute('dir')=='rtl'
                 assert page.locator('#points-body tr[data-point]').count()==1
@@ -292,7 +292,7 @@ def main():
                 assert len(app.state.collection.repo.evaluations())==1
                 assert page.locator('#station').is_disabled()
                 assert app.state.collection.repo.evaluations()[0]['cohort_id'] == cohort_id
-                page.goto(base,wait_until='networkidle')
+                page.goto(base+'/research',wait_until='networkidle')
                 for width, height in [(901, 680), (900, 680), (360, 640), (390, 844)]:
                     page.set_viewport_size({'width':width,'height':height})
                     sticky = page.locator('.map-panel').evaluate("el => getComputedStyle(el).position === 'sticky'")
@@ -368,6 +368,11 @@ def main():
                 assert page.locator('#no-stations').is_visible()
                 assert not service.repo.images()
                 page.locator('[data-new-station]').click()
+                station_code = page.locator('#station-form [name=station_id]')
+                station_code.fill('نمونه 1')
+                assert station_code.evaluate('el => el.validity.patternMismatch')
+                station_code.fill('M-01_A')
+                assert station_code.evaluate('el => el.checkValidity()')
                 for key,val in dict(station_name_fa='ایستگاه آزمون',station_id='EXAMPLE',center_lat='35.7',center_lon='51.4').items():
                     page.locator('#station-form [name='+key+']').fill(val)
                 page.locator('#station-form [type=submit]').click()

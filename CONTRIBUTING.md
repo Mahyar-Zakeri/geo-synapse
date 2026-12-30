@@ -12,6 +12,8 @@ python -m pip check
 python -m unittest discover -s tests -v
 python -m playwright install --only-shell chromium
 python tests/browser_smoke.py
+python tests/browser_field.py
+python tests/browser_field_survey.py
 python -m app.services.network_service docs/examples/network.json --output artifacts/walk-demo
 ```
 

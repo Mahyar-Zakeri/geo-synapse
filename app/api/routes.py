@@ -29,7 +29,8 @@ from app.services.benchmark_service import (
     matches_frozen_view, mixed_segment_points, panel_progress, pilot_coverage, survey_views,
 )
 from app.services.spatial_service import aggregate_segment_scores, calculate_station_weighted_score, spatial_sensitivity
-from app.prompts.rubrics import INDICES_METADATA
+from app.prompts.rubrics import INDICES_METADATA, RUBRIC_VERSION
+from app.services.field_capture import approved_views
 from app.repository import PanelConflict, now
 
 router = APIRouter(prefix='/api')
@@ -76,6 +77,18 @@ def active_station(service, station_id):
     if service.registry.archived(station_id):
         raise HTTPException(409, 'این جانمایی آرشیوی است. ایستگاه مطالعهٔ فعال را انتخاب کنید.')
     return station
+
+
+def _guard_image(image):
+    if image.get('field_batch'):
+        raise HTTPException(409, 'برای بازبینی هر سه نما، از صفحهٔ برداشت مسیر استفاده کنید.')
+
+
+def _guard_point(service, station_id, point_id):
+    point = service.registry.point(station_id, point_id)
+    if ((station_id, point_id) in service.busy_captures or point.get('field_route')
+            or any(i.get('field_batch') and i['point_id'] == point_id for i in service.repo.images(station_id))):
+        raise HTTPException(409, 'برای ویرایش این نقطه به صفحهٔ برداشت مسیر برگردید.')
 
 
 @router.get('/health')
@@ -234,6 +247,7 @@ def review(image_id: str, body: ImageReview, request: Request):
         if not image:
             raise KeyError(image_id)
         active_station(service, image['station_id'])
+        _guard_image(image)
         return service.review(image_id, body)
     except KeyError:
         raise HTTPException(status_code=404, detail='تصویر مورد نظر پیدا نشد.')
@@ -247,6 +261,7 @@ def delete_image(image_id: str, request: Request):
     image = service.repo.image(image_id)
     if image:
         active_station(service, image['station_id'])
+        _guard_image(image)
     deleted = service.repo.delete_image(image_id)
     if not deleted:
         raise HTTPException(status_code=404, detail='تصویر مورد نظر یافت نشد.')
@@ -270,6 +285,8 @@ def evaluate_image(image_id: str, request: Request, run):
     if not image:
         raise HTTPException(404, 'تصویر پیدا نشد.')
     active_station(service, image['station_id'])
+    if image.get('field_batch'):
+        approved_views(service, image['station_id'], image['point_id'])
     if image['source'] not in IMAGE_SOURCES:
         raise HTTPException(422, 'منبع تصویر برای ارزیابی پشتیبانی نمی‌شود.')
     try:
@@ -290,6 +307,8 @@ def submit(record: EvaluationRecord, request: Request, cohort_id: Optional[str] 
     if not image or image['source'] not in IMAGE_SOURCES or not eligible(image, 'validation'):
         raise HTTPException(422,'فقط تصاویر پذیرفته‌شده در مجموعه اعتبارسنجی قابل ارزیابی انسانی‌اند.')
     active_station(service, image['station_id'])
+    if image.get('field_batch'):
+        approved_views(service, image['station_id'], image['point_id'])
     if cohort_id is not None:
         views = survey_views(service, image['station_id'], cohort_id)
         if record.image_id not in {v['image_id'] for v in views}:
@@ -298,7 +317,7 @@ def submit(record: EvaluationRecord, request: Request, cohort_id: Optional[str] 
     if not path.is_file() or digest(path.read_bytes()) != image['stored_sha256']:
         raise HTTPException(422, 'فایل تصویر ارزیابی تغییر کرده یا در دسترس نیست.')
     data = record.model_dump(mode='json')
-    data.update(created_at=now(), dataset_split=image['dataset_split'], image_sha256=image['stored_sha256'])
+    data.update(created_at=now(), rubric_version=RUBRIC_VERSION, dataset_split=image['dataset_split'], image_sha256=image['stored_sha256'])
     if cohort_id is not None:
         data['cohort_id'] = cohort_id
     try:
@@ -461,8 +480,9 @@ async def add_custom_point(station_id: str, request: Request):
     lon = float(body['longitude'])
     street_name = body.get('street_name')
     panorama_id = checked_panorama(service, station_id, body)
-    point = service.registry.add_custom_point(station_id, lat, lon, street_name, checked_google_panorama_id=panorama_id)
-    return dict(status='ok', point=point)
+    with service.field_lock:
+        point = service.registry.add_custom_point(station_id, lat, lon, street_name, checked_google_panorama_id=panorama_id)
+        return dict(status='ok', point=point)
 
 
 def checked_panorama(service, station_id, body, point_id=None):
@@ -512,13 +532,15 @@ def delete_custom_point(station_id: str, point_id: str, request: Request):
     """Delete a user-selected custom sampling point and its images."""
     service = services(request)
     active_station(service, station_id)
-    if not service.registry.delete_custom_point(station_id, point_id):
-        raise HTTPException(status_code=404, detail='نقطه مورد نظر یافت نشد.')
-    for image in service.repo.images(station_id):
-        if image['point_id'] == point_id:
-            service.repo.delete_image(image['image_id'])
-    service.repo.delete_checks_for_point(station_id, point_id)
-    return dict(status='ok', station=service.registry.station(station_id))
+    with service.field_lock:
+        _guard_point(service, station_id, point_id)
+        if not service.registry.delete_custom_point(station_id, point_id):
+            raise HTTPException(status_code=404, detail='نقطه مورد نظر یافت نشد.')
+        for image in service.repo.images(station_id):
+            if image['point_id'] == point_id:
+                service.repo.delete_image(image['image_id'])
+        service.repo.delete_checks_for_point(station_id, point_id)
+        return dict(status='ok', station=service.registry.station(station_id))
 
 
 @router.delete('/stations/{station_id}/custom-points')
@@ -526,16 +548,19 @@ def clear_all_custom_points(station_id: str, request: Request):
     """Clear all user-placed sampling points for this station and delete their images."""
     service = services(request)
     active_station(service, station_id)
-    custom_ids = {p['point_id'] for p in service.registry.load_custom_points(station_id)}
-    service.registry.clear_custom_points(station_id)
-    for image in service.repo.images(station_id):
-        if image['point_id'] in custom_ids:
-            service.repo.delete_image(image['image_id'])
-    for point_id in custom_ids:
-        service.repo.delete_checks_for_point(station_id, point_id)
-    return dict(status='cleared', station_id=station_id)
-
-
+    with service.field_lock:
+        custom_ids = {p['point_id'] for p in service.registry.load_custom_points(station_id)}
+        if (any(p.get('field_route') for p in service.registry.load_custom_points(station_id))
+                or any(i.get('field_batch') for i in service.repo.images(station_id))
+                or any(sid == station_id for sid, _ in service.busy_captures)):
+            raise HTTPException(409, 'نقاط برداشت مسیر باید جداگانه بررسی شوند.')
+        service.registry.clear_custom_points(station_id)
+        for image in service.repo.images(station_id):
+            if image['point_id'] in custom_ids:
+                service.repo.delete_image(image['image_id'])
+        for point_id in custom_ids:
+            service.repo.delete_checks_for_point(station_id, point_id)
+        return dict(status='cleared', station_id=station_id)
 
 
 @router.post('/stations/{station_id}/center')
@@ -551,9 +576,13 @@ async def update_station_center(station_id: str, request: Request):
     radius = float(body.get('radius', body.get('buffer_radius_meters', 100.0)))
     if not math.isfinite(radius) or not 50 <= radius <= 5000:
         raise ValueError('شعاع حریم باید بین ۵۰ تا ۵۰۰۰ متر باشد.')
-    station = service.registry.update_station_center(station_id, lat, lon, radius)
-    service.repo.bind_station(station, service.registry.base_points(station_id))
-    return dict(status='ok', station=station)
+    with service.field_lock:
+        if (any(p.get('field_route') for p in service.registry.load_custom_points(station_id))
+                or any(sid == station_id for sid, _ in service.busy_captures)):
+            raise HTTPException(409, 'موقعیت ایستگاه دارای نمونهٔ مسیر ثابت است.')
+        station = service.registry.update_station_center(station_id, lat, lon, radius)
+        service.repo.bind_station(station, service.registry.base_points(station_id))
+        return dict(status='ok', station=station)
 
 
 @router.post('/stations')
@@ -567,8 +596,10 @@ async def create_new_station(request: Request):
     center_lon = float(body['center_lon'])
     buffer_radius = float(body.get('buffer_radius_meters', 100.0))
     point_prefix = body.get('point_prefix')
-    station = service.registry.create_station(station_id, station_name_fa, center_lat, center_lon, buffer_radius, point_prefix)
-    return dict(status='ok', station=station)
+    with service.field_lock:
+        station = service.registry.create_station(station_id, station_name_fa, center_lat, center_lon, buffer_radius, point_prefix)
+        service.repo.bind_station(station, [])
+        return dict(status='ok', station=station)
 
 
 @router.delete('/stations/{station_id}')
@@ -576,14 +607,16 @@ async def delete_station(station_id: str, request: Request, expected_points: int
                          expected_images: int | None = None):
     service = services(request)
     active_station(service, station_id)
-    if any(sid == station_id for sid, _ in service.busy_captures):
-        raise HTTPException(409, 'دریافت تصویر در جریان است. پس از پایان آن دوباره تلاش کنید.')
-    try:
-        service.repo.delete_station(station_id, service.registry, expected_points, expected_images)
-    except OSError as error:
-        raise HTTPException(500, 'حذف فایل‌های ایستگاه کامل نشد. فهرست را تازه کنید.') from error
-    service.sidewalk_previews = {k:v for k,v in service.sidewalk_previews.items() if v['station_id'] != station_id}
-    return dict(status='deleted', station_id=station_id)
+    with service.field_lock:
+        if any(sid == station_id for sid, _ in service.busy_captures):
+            raise HTTPException(409, 'دریافت تصویر در جریان است. پس از پایان آن دوباره تلاش کنید.')
+        try:
+            service.repo.delete_station(station_id, service.registry, expected_points, expected_images)
+        except OSError as error:
+            raise HTTPException(500, 'حذف فایل‌های ایستگاه کامل نشد. فهرست را تازه کنید.') from error
+        service.field_previews = {k:v for k,v in service.field_previews.items() if v['station_id'] != station_id}
+        service.sidewalk_previews = {k:v for k,v in service.sidewalk_previews.items() if v['station_id'] != station_id}
+        return dict(status='deleted', station_id=station_id)
 
 
 @router.put('/stations/{station_id}/custom-points/{point_id}')
@@ -593,25 +626,27 @@ async def update_custom_point_endpoint(station_id: str, point_id: str, request: 
     service = services(request)
     active_station(service, station_id)
     body = await request.json()
-    lat = body.get('latitude')
-    lon = body.get('longitude')
-    panorama_id = checked_panorama(service, station_id, body, point_id)
-    panorama_change = {'checked_google_panorama_id': panorama_id} if 'checked_google_panorama_id' in body else {}
-    if (lat is not None or lon is not None or panorama_change) and (
-        any(i['point_id'] == point_id for i in service.repo.images(station_id))
-        or any(c['point_id'] == point_id for c in service.repo.checks(station_id))
-    ):
-        current = service.registry.point(station_id, point_id)
-        if ((lat is not None and lat != current['latitude']) or (lon is not None and lon != current['longitude'])
-                or (panorama_change and panorama_id != current.get('checked_google_panorama_id'))):
-            raise HTTPException(409, 'این نقطه مشاهده ثبت‌شده دارد. برای موقعیت تازه نقطه دیگری بسازید.')
-    street_name = body.get('street_name')
-    headings = body.get('recommended_headings')
-    point = service.registry.update_custom_point(
-        station_id, point_id,
-        lat=lat, lon=lon, street_name=street_name, recommended_headings=headings, **panorama_change
-    )
-    return dict(status='ok', point=point)
+    with service.field_lock:
+        _guard_point(service, station_id, point_id)
+        lat = body.get('latitude')
+        lon = body.get('longitude')
+        panorama_id = checked_panorama(service, station_id, body, point_id)
+        panorama_change = {'checked_google_panorama_id': panorama_id} if 'checked_google_panorama_id' in body else {}
+        if (lat is not None or lon is not None or panorama_change) and (
+            any(i['point_id'] == point_id for i in service.repo.images(station_id))
+            or any(c['point_id'] == point_id for c in service.repo.checks(station_id))
+        ):
+            current = service.registry.point(station_id, point_id)
+            if ((lat is not None and lat != current['latitude']) or (lon is not None and lon != current['longitude'])
+                    or (panorama_change and panorama_id != current.get('checked_google_panorama_id'))):
+                raise HTTPException(409, 'این نقطه مشاهده ثبت‌شده دارد. برای موقعیت تازه نقطه دیگری بسازید.')
+        street_name = body.get('street_name')
+        headings = body.get('recommended_headings')
+        point = service.registry.update_custom_point(
+            station_id, point_id,
+            lat=lat, lon=lon, street_name=street_name, recommended_headings=headings, **panorama_change
+        )
+        return dict(status='ok', point=point)
 
 
 @router.get('/transit/stations')
@@ -2340,6 +2375,7 @@ async def capture_directed(station_id: str, point_id: str, request: Request,
                            body: SidewalkSelection | DirectedCaptureRequest):
     service = services(request)
     key = (station_id, point_id)
+    _guard_point(service, station_id, point_id)
     if key in service.busy_captures:
         raise HTTPException(409, 'در حال دریافت تصاویر همین نقطه هستیم. چند لحظه صبر کنید.')
     service.busy_captures.add(key)
@@ -2401,6 +2437,7 @@ async def capture_google(station_id: str, point_id: str, request: Request, body:
     service = services(request)
     active_station(service, station_id)
     point = service.registry.point(station_id, point_id)
+    _guard_point(service, station_id, point_id)
     body = body or GoogleCaptureRequest()
     if body.panorama_360:
         raise HTTPException(422, 'برای ثبت نماهای جهت‌دار، گزینهٔ دریافت چهار جهت را انتخاب کنید.')

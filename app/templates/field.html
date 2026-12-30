@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>برداشت مسیر پیاده | GeoSynapse</title>
+  <link rel="preload" href="/static/vendor/Vazirmatn.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/static/vendor/leaflet.css">
+  <link rel="stylesheet" href="/static/field.css?v={{asset_versions['field.css']}}">
+  <script defer src="/static/vendor/leaflet.js"></script>
+  <script defer src="/static/field_images.js?v={{asset_versions['field_images.js']}}"></script>
+  <script defer src="/static/field.js?v={{asset_versions['field.js']}}"></script>
+</head>
+<body>
+<svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="station-icon" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="15" rx="4"/><path d="M5 11h14M9 18l-3 4m9-4 3 4M8 14.5h1m6 0h1M12 4v7"/></symbol>
+  <symbol id="bus-icon" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="16" rx="3"/><path d="M4 12h16M4 7h16M7 19v2m10-2v2M7 15h2m6 0h2M2 8v3m20-3v3"/></symbol>
+  <symbol id="location-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></symbol>
+  <symbol id="arrow-icon" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+  <symbol id="chart-icon" viewBox="0 0 24 24"><path d="M4 4v16h16M9 15v-4m5 4V5m5 10V9"/></symbol>
+  <symbol id="search-icon" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></symbol>
+  <symbol id="plus-icon" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+  <symbol id="camera-icon" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></symbol>
+</svg>
+<header class="top">
+  <a class="brand" href="/" aria-label="جئوسیناپس">
+    <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#006d62"/><path d="M8 28l9-15 8 12 7-13" stroke="white" stroke-width="2.5" fill="none"/><g fill="#dff9ed" stroke="#006d62" stroke-width="1.5"><circle cx="9" cy="27" r="4"/><circle cx="17" cy="13" r="4"/><circle cx="25" cy="25" r="4"/><circle cx="31" cy="13" r="4" fill="#ffd38b"/></g></svg>
+    <span>GeoSynapse<small>پایش مسیرهای پیاده</small></span>
+  </a>
+  <nav id="steps" aria-label="مراحل برداشت"></nav>
+  <a class="btn" id="research" href="/research"><svg class="icon"><use href="#chart-icon"/></svg>داشبورد پژوهش</a>
+</header>
+<div id="notice" role="status" hidden></div>
+<main>
+  <section class="side" aria-label="برداشت مسیر">
+    <div id="pane"><p>در حال دریافت اطلاعات ایستگاه‌ها…</p></div>
+    <noscript>برای استفاده از نقشه، جاوااسکریپت را فعال کنید.</noscript>
+  </section>
+  <section id="map-panel" aria-label="نقشهٔ ایستگاه‌ها و مسیرهای پیاده">
+    <div id="map"></div>
+    <div class="map-tools">
+      <div class="layers">
+        <button id="toggle-metro-layer" class="metro" type="button" aria-pressed="true"><svg class="icon"><use href="#station-icon"/></svg>مترو <span></span></button>
+        <button id="toggle-brt-layer" class="brt" type="button" aria-pressed="true"><svg class="icon"><use href="#bus-icon"/></svg>BRT <span></span></button>
+      </div>
+      <button id="recenter" aria-label="نمایش محدودهٔ انتخابی" title="نمایش محدودهٔ انتخابی"><svg class="icon"><use href="#location-icon"/></svg></button>
+    </div>
+    <div id="map-hint" hidden></div>
+    <div class="legend"><span id="legend"></span><small id="offline" hidden>نقشهٔ پایه در دسترس نیست</small></div>
+  </section>
+  <section id="photos" aria-label="تصاویر نقطه" hidden></section>
+</main>
+<dialog id="lightbox"><button aria-label="بستن" autofocus>×</button><img alt="نمای بزرگ تصویر"></dialog>
+<dialog id="confirm"><h2 id="confirm-text"></h2><p id="confirm-detail"></p><form method="dialog" class="row"><button value="no" autofocus>انصراف</button><button value="yes" class="danger">حذف</button></form></dialog>
+</body>
+</html>
