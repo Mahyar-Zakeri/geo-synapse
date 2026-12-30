@@ -368,6 +368,11 @@ def main():
                 assert page.locator('#no-stations').is_visible()
                 assert not service.repo.images()
                 page.locator('[data-new-station]').click()
+                station_code = page.locator('#station-form [name=station_id]')
+                station_code.fill('نمونه 1')
+                assert station_code.evaluate('el => el.validity.patternMismatch')
+                station_code.fill('M-01_A')
+                assert station_code.evaluate('el => el.checkValidity()')
                 for key,val in dict(station_name_fa='ایستگاه آزمون',station_id='EXAMPLE',center_lat='35.7',center_lon='51.4').items():
                     page.locator('#station-form [name='+key+']').fill(val)
                 page.locator('#station-form [type=submit]').click()
